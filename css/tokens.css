@@ -1,0 +1,64 @@
+/* Wave Webmail design tokens — edit a value here and the whole clone follows. */
+:root {
+  /* brand palette (from the Astound Wave logo) */
+  --brand: #483092;
+  --brand-contrast: #ffffff;
+  --brand-cyan: #00bfe0;
+  --brand-green: #3ab54a;
+  --accent: #004178;
+  --link: #004178;
+  --danger: #b71234;
+
+  /* header + tabs (classic Zimbra / Wave skin) */
+  --topbar-bg: #ffffff;
+  --topbar-text: #343434;
+  --topbar-link: #004178;
+  --topbar-height: 82px;
+  --tabstrip-bg: #e6e6e6;
+  --tabstrip-height: 26px;
+  --tab-text: #4c4c4c;
+  --tab-active-bg: #ffffff;
+
+  /* legacy token names kept for shared component rules */
+  --tophat-bg: #343434;
+  --tophat-text: #ffffff;
+  --tophat-muted: #8a8a8a;
+  --tophat-height: 24px;
+  --masthead-bg: #ffffff;
+  --masthead-height: 82px;
+
+  /* surfaces */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-alt: #f6f7f9;
+  --border: #dddddd;
+  --border-strong: #c4c4c4;
+  --list-header-bg: #e6e6e6;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+
+  /* text */
+  --text: #000000;
+  --text-soft: #343434;
+  --text-muted: #7f7f7f;
+
+  /* list */
+  --row-hover: #eef5fc;
+  --row-selected: #c4ddff;
+  --row-height: 24px;
+
+  /* toolbar buttons */
+  --btn-bg: #ffffff;
+  --btn-border: #c8c8c8;
+  --btn-disabled: #8d8d8d;
+
+  /* geometry */
+  --sidebar-width: 170px;
+  --radius: 3px;
+  --radius-sm: 2px;
+
+  /* type */
+  --font: "Segoe UI", "Lucida Sans", Arial, sans-serif;
+  --font-size: 12px;
+  --font-size-sm: 11px;
+  --font-size-tab: 12px;
+}

@@ -1,0 +1,11 @@
+# Private raw captures and validation workspace stay local.
+scrape-workspace/
+
+# Bulky mailbox data packs stay local; small metadata packs remain tracked.
+data/lists/
+data/bodies/
+
+# OS / editor noise
+__pycache__/
+*.pyc
+.DS_Store

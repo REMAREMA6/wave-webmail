@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wave Webmail: Inbox</title>
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+  <link rel="stylesheet" href="css/tokens.css?v=3">
+  <link rel="stylesheet" href="css/app.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <nav class="toplinks" aria-label="Account links">
+      <a href="/modern" data-action="modern">Modern Web Client</a>
+      <a href="https://password.astound.net/" data-action="changePassword">Change Password</a>
+      <a data-action="help" role="link" tabindex="0">Help</a>
+      <a href="javascript:;" data-action="signout">Sign Out</a>
+    </nav>
+    <div class="topbar__main">
+      <a class="topbar__logo" href="//webmail.rcn.com/" aria-label="Astound Wave">
+        <img src="assets/wave-logo.svg" alt="Astound Wave" width="193" height="64">
+      </a>
+      <form class="searchbar" id="search-form" role="search">
+        <button class="searchbar__menu" id="search-menu" type="button" title="Search Mail" aria-label="Search Mail" aria-haspopup="true">
+          <span class="searchbar__menu-label" id="search-type-label" hidden>Mail</span><span class="searchbar__menu-icon" data-icon="search"></span><span class="searchbar__menu-arrow">▾</span>
+        </button>
+        <input id="search-input" type="search" placeholder="Search" aria-label="Search mail" autocomplete="off">
+        <button class="searchbar__btn" type="submit" title="Search" aria-label="Search"><span data-icon="search"></span></button>
+      </form>
+      <div class="topbar__user">
+        <span class="topbar__quota" aria-hidden="true"><span class="topbar__quota-used"></span></span>
+        <span class="topbar__account" id="account-btn" title="Account"><span id="user-name"></span></span>
+        <span class="sr-only" id="skin_container_username"></span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="apptabs" aria-label="Applications">
+    <div class="apptabs__list" id="apptabs-list" role="tablist">
+      <button class="apptab" role="tab" data-app="mail" aria-selected="true"><span class="apptab__icon" data-icon="mail"></span><span>Mail</span></button>
+      <button class="apptab" role="tab" data-app="contacts" aria-selected="false"><span class="apptab__icon" data-icon="contacts"></span><span>Contacts</span></button>
+      <button class="apptab" role="tab" data-app="calendar" aria-selected="false"><span class="apptab__icon" data-icon="calendar"></span><span>Calendar</span></button>
+      <button class="apptab" role="tab" data-app="tasks" aria-selected="false"><span class="apptab__icon" data-icon="task"></span><span>Tasks</span></button>
+      <button class="apptab" role="tab" data-app="prefs" aria-selected="false"><span class="apptab__icon" data-icon="gear"></span><span>Preferences</span></button>
+    </div>
+    <button class="apptabs__refresh" id="refresh-btn" title="Update my current view" aria-label="Update my current view">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></svg>
+    </button>
+  </nav>
+
+  <div class="shell" id="shell">
+    <!-- ===================== MAIL ===================== -->
+    <section class="appview" id="view-mail" data-app="mail">
+      <aside class="sidebar">
+        <div class="newmsg-wrap">
+          <button class="newmsg" id="new-message" title="Compose a new message [c]"><span class="newmsg__icon" aria-hidden="true"></span>New Message</button>
+          <button class="newmsg__caret" id="new-menu-btn" title="New" aria-label="New item menu" aria-haspopup="true">▾</button>
+        </div>
+        <section class="side-group">
+          <h2 class="side-group__title">Mail Folders</h2>
+          <div id="folder-list" class="folder-list"></div>
+        </section>
+        <section class="side-group">
+          <h2 class="side-group__title">Searches</h2>
+          <div id="search-list" class="folder-list"></div>
+        </section>
+        <section class="side-group">
+          <h2 class="side-group__title">Tags</h2>
+          <div id="tag-list" class="folder-list"></div>
+        </section>
+      </aside>
+
+      <main class="main">
+        <div class="toolbar" id="mail-toolbar" role="toolbar" aria-label="Message actions">
+          <button class="tb-btn" data-action="edit" title="Edit the selected message" disabled><span data-icon="edit"></span>Edit</button>
+          <span class="tb-sep"></span>
+          <button class="tb-btn" data-action="reply" title="Reply to the sender of the selected message [r]" disabled><span data-icon="reply"></span>Reply</button>
+          <button class="tb-btn" data-action="replyAll" title="Reply to all recipients of the selected message [a]" disabled><span data-icon="replyAll"></span>Reply to All</button>
+          <button class="tb-btn" data-action="forward" title="Forward the selected message [f]" disabled><span data-icon="forward"></span>Forward</button>
+          <span class="tb-sep"></span>
+          <button class="tb-btn" data-action="delete" title="Delete the selected message [Del]" disabled><span data-icon="trash"></span>Delete</button>
+          <button class="tb-btn" data-action="spam" title="Move the selected message(s) to Junk [ms]" disabled><span data-icon="junk"></span>Spam</button>
+          <span class="tb-sep"></span>
+          <button class="tb-btn tb-btn--icon" data-action="move" title="Move selected item(s)" aria-haspopup="true" disabled><span data-icon="move"></span><span class="caret">▾</span></button>
+          <button class="tb-btn tb-btn--icon" data-action="tag" title="Tag selected item(s)" aria-haspopup="true" disabled><span data-icon="tag"></span><span class="caret">▾</span></button>
+          <span class="tb-sep"></span>
+          <button class="tb-btn" data-action="actions" title="Actions" aria-haspopup="true" disabled>Actions<span class="caret">▾</span></button>
+          <span class="tb-spacer"></span>
+          <span class="toolbar__meta" id="list-count" data-role="meta"></span>
+          <button class="tb-btn tb-btn--plain" data-action="readMore" title="Scroll current message if possible, or go to next unread message [Space]">Read More</button>
+          <button class="tb-btn tb-btn--plain" data-action="view" title="Change view options" aria-haspopup="true">View<span data-icon="chevronDown"></span></button>
+        </div>
+
+        <div class="mail-body" id="mail-body">
+          <div class="mail-workspace" id="mail-workspace">
+          <div class="list-pane" id="mail-list-pane">
+          <div class="list-header" id="mail-list-header" role="row">
+            <div class="c-ico c-ico--flag" data-col="fg" title="Flag"><span data-icon="flag"></span></div>
+            <div class="c-ico" data-col="pr" title="Priority"></div>
+            <div class="c-ico" data-col="tg" title="Tag"><span data-icon="tag"></span></div>
+            <div class="c-ico" data-col="rd" title="All/Unread"><span data-icon="circle"></span></div>
+            <div class="c-ico" data-col="st" title="Status"><span data-icon="mail"></span></div>
+            <div class="c-from" data-col="fr">From</div>
+            <div class="c-ico" data-col="at" title="Attachment"><span data-icon="paperclip"></span></div>
+            <div class="c-subject" data-col="su">Subject</div>
+            <div class="c-folder" data-col="fo">Folder</div>
+            <div class="c-size" data-col="sz">Size</div>
+            <div class="c-date" data-col="dt">Received</div>
+          </div>
+          <div class="list-scroll" id="msg-list" role="rowgroup"></div>
+          <div class="list-empty" id="mail-empty" hidden>No results found.</div>
+          </div>
+          <div class="reading-pane" id="reading-pane" hidden></div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ===================== CONTACTS ===================== -->
+    <section class="appview" id="view-contacts" data-app="contacts" hidden>
+      <aside class="sidebar">
+        <div class="newmsg-wrap">
+          <button class="newmsg" id="new-contact-btn" title="Create a new contact">New Contact</button>
+          <button class="newmsg__caret" id="new-contact-caret" title="New" aria-label="New item menu" aria-haspopup="true">▾</button>
+        </div>
+        <section class="side-group">
+          <h2 class="side-group__title">Contact Lists</h2>
+          <div id="contact-folders" class="folder-list"></div>
+        </section>
+        <section class="side-group">
+          <h2 class="side-group__title">Searches</h2>
+          <div class="folder-list"></div>
+        </section>
+        <section class="side-group">
+          <h2 class="side-group__title">Tags</h2>
+          <div class="folder-list"></div>
+        </section>
+      </aside>
+      <main class="main">
+        <div class="toolbar" id="contacts-toolbar" role="toolbar" aria-label="Contact actions"></div>
+        <div class="contacts-body" id="contacts-body"></div>
+      </main>
+    </section>
+
+    <!-- ===================== CALENDAR ===================== -->
+    <section class="appview" id="view-calendar" data-app="calendar" hidden>
+      <aside class="sidebar cal-sidebar">
+        <div class="newmsg-wrap">
+          <button class="newmsg" id="new-appt-btn" title="Create a new appointment">New Appointment</button>
+          <button class="newmsg__caret" id="new-appt-caret" title="New" aria-label="New item menu" aria-haspopup="true">▾</button>
+        </div>
+        <div class="cal-mini" id="cal-mini"></div>
+        <section class="side-group">
+          <h2 class="side-group__title">Calendars</h2>
+          <div id="cal-list" class="folder-list"></div>
+        </section>
+      </aside>
+      <main class="main">
+        <div class="toolbar" id="calendar-toolbar" role="toolbar" aria-label="Calendar actions"></div>
+        <div class="cal-main" id="calendar-body"></div>
+      </main>
+    </section>
+
+    <!-- ===================== TASKS ===================== -->
+    <section class="appview" id="view-tasks" data-app="tasks" hidden>
+      <aside class="sidebar">
+        <div class="newmsg-wrap">
+          <button class="newmsg" id="new-task-btn" title="Create a new task">New Task</button>
+          <button class="newmsg__caret" id="new-task-caret" title="New" aria-label="New item menu" aria-haspopup="true">▾</button>
+        </div>
+        <div class="cal-mini" id="tasks-mini"></div>
+        <section class="side-group">
+          <h2 class="side-group__title">Task Lists</h2>
+          <div id="task-lists" class="folder-list"></div>
+        </section>
+        <section class="side-group">
+          <h2 class="side-group__title">Searches</h2>
+          <div class="folder-list"></div>
+        </section>
+        <section class="side-group">
+          <h2 class="side-group__title">Tags</h2>
+          <div class="folder-list"></div>
+        </section>
+      </aside>
+      <main class="main">
+        <div class="toolbar" id="tasks-toolbar" role="toolbar" aria-label="Task actions"></div>
+        <div class="tasks-body" id="tasks-body"></div>
+      </main>
+    </section>
+
+    <!-- ===================== PREFERENCES ===================== -->
+    <section class="appview" id="view-prefs" data-app="prefs" hidden>
+      <div class="prefs">
+        <div class="prefs__tabs" id="prefs-tabs" role="tablist"></div>
+        <div class="prefs__pane" id="prefs-pane"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="signout" id="signout-screen" hidden>
+    <form class="signout__card" id="signin-form">
+      <img src="assets/wave-logo.svg" alt="Astound Wave" width="174" height="58" class="signout__logo">
+      <h1 class="signout__title">Wave Webmail</h1>
+      <p class="signout__note">You have been signed out.</p>
+      <label class="signout__field">Email
+        <input id="signin-email" type="email" autocomplete="username">
+      </label>
+      <label class="signout__field">Password
+        <input id="signin-password" type="password" autocomplete="current-password">
+      </label>
+      <button class="btn btn--primary signout__btn" type="submit">Sign In</button>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" hidden role="status"></div>
+
+  <script src="data/catalog.js?v=3"></script>
+  <script src="data/prefs.js?v=3"></script>
+  <script src="data/shortcuts.js?v=3"></script>
+  <script src="js/icons.js?v=3"></script>
+  <script src="js/ui.js?v=3"></script>
+  <script src="js/store.js?v=3"></script>
+  <script src="js/compose.js?v=3"></script>
+  <script src="js/mail.js?v=3"></script>
+  <script src="js/contacts.js?v=3"></script>
+  <script src="js/calendar.js?v=3"></script>
+  <script src="js/tasks.js?v=3"></script>
+  <script src="js/preferences.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
+</body>
+</html>
