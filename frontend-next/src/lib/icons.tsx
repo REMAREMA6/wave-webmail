@@ -35,6 +35,10 @@ const BODIES: Record<string, string> = {
   archive: '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M10 13h4"/>',
   junk: '<path d="M12 22c4 0 7-3 7-8 0-3-2-5-4-7 0 2-1 3-2 4 0-3-2-6-5-9 0 4-3 6-3 11 0 5 3 9 7 9Z"/>',
   circle: '<circle cx="12" cy="12" r="7"/>',
+  print: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  person: '<circle cx="12" cy="8" r="4.2"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0"/>',
+  personCard: '<rect x="2.5" y="4" width="19" height="16" rx="2"/><circle cx="8.5" cy="10.5" r="2.2"/><path d="M5 16.2a4 4 0 0 1 7 0"/><path d="M14.5 9.5h4M14.5 13.5h4"/>',
+  recent: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
