@@ -64,11 +64,21 @@ async function describeTree(page, maxDepth = 6) {
   }, { styleProps: STYLE_PROPS, maxDepth });
 }
 
-// Structural fingerprint: tag + classes path for every node, in document
+// Structural fingerprint: tag path (+ own text) for every node, in document
 // order. Used to compare DOM shape between reference and independent without
 // being thrown off by incidental numeric rect jitter.
+//
+// Deliberately excludes CSS class names: the reference app uses hand-written
+// semantic classes (e.g. "prefs-tab") while the independent rebuild uses
+// Tailwind utility classes (e.g. "flex items-center gap-2"). Those naming
+// conventions are intentionally different even when the two apps render
+// identically, so comparing raw class strings would report every element on
+// every screen as a structural mismatch. Tag name, nesting and own text are
+// what actually signal a real structural divergence (missing/extra/reordered
+// elements); id is kept since both apps share the small set of ids used for
+// state-bearing elements (e.g. "prefs-tabs").
 function structuralPaths(node, prefix = "") {
-  const here = `${prefix}/${node.tag}${node.id ? "#" + node.id : ""}${node.classes.length ? "." + node.classes.join(".") : ""}`;
+  const here = `${prefix}/${node.tag}${node.id ? "#" + node.id : ""}${node.text ? "{" + node.text + "}" : ""}`;
   const out = [here];
   for (const child of node.children || []) out.push(...structuralPaths(child, here));
   return out;
