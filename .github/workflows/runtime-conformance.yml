@@ -18,7 +18,7 @@ jobs:
       - name: Build independent (Next.js) static export
         working-directory: frontend-next
         run: |
-          npm ci
+          npm install
           npm run build
 
       - name: Serve reference and independent builds
