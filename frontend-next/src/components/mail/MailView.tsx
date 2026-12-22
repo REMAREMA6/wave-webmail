@@ -1,20 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { MailSidebar } from "./MailSidebar";
 import { MailToolbar } from "./MailToolbar";
 import { MessageList } from "./MessageList";
 import { ReadingPane } from "./ReadingPane";
 import { ComposeTab } from "./ComposeTab";
-import { FOLDERS, messagesForFolder } from "@/lib/mockData";
+import { CATALOG } from "@/lib/catalog";
 
+/* The reference clone never captured message list/body packs for any folder —
+ * the live original itself shows "No results found." everywhere regardless of
+ * folder message counts in the catalog. This mirrors that state rather than
+ * inventing message content the reference doesn't have either. */
 export function MailView() {
-  const [folderId, setFolderId] = useState(FOLDERS[0].id);
+  const [folderId, setFolderId] = useState(CATALOG.folders[0].id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
 
-  const rows = useMemo(() => messagesForFolder(folderId), [folderId]);
-  const selected = rows.find((r) => r.id === selectedId) || null;
+  const rows: never[] = [];
+  const selected = null;
 
   function selectFolder(id: string) {
     setFolderId(id);
@@ -28,7 +32,7 @@ export function MailView() {
   return (
     <section className="appview" data-app="mail">
       <MailSidebar
-        folders={FOLDERS}
+        folders={CATALOG.folders}
         activeFolderId={folderId}
         onSelectFolder={selectFolder}
         onCompose={() => setComposing(true)}
@@ -36,6 +40,7 @@ export function MailView() {
       <main className="main">
         <MailToolbar
           hasSelection={!!selected}
+          isDrafts={folderId === "6"}
           count={rows.length}
           onReply={() => {}}
           onReplyAll={() => {}}

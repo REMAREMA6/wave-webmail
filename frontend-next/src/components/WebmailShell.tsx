@@ -11,7 +11,7 @@ export function WebmailShell() {
 
   return (
     <>
-      <TopBar userName="you@example.com" />
+      <TopBar />
       <AppTabs active={app} onSelect={setApp} onRefresh={() => {}} />
       <div className="shell" id="shell">
         {app === "mail" && <MailView />}

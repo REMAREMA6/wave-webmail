@@ -1,7 +1,18 @@
 "use client";
 
 import { Icon } from "@/lib/icons";
-import { Folder } from "@/lib/mockData";
+import { Folder } from "@/lib/catalog";
+
+const ICON_MAP: Record<Folder["icon"], string> = {
+  fInbox: "mail",
+  fSent: "sent",
+  fDraft: "draft",
+  fJunk: "junk",
+  fTrash: "trash",
+  fArchive: "archive",
+  fFolder: "folder",
+  fJunkMail: "junk",
+};
 
 export function MailSidebar({
   folders,
@@ -21,6 +32,9 @@ export function MailSidebar({
           <span className="newmsg__icon" aria-hidden="true" />
           New Message
         </button>
+        <button className="newmsg__caret" title="New" aria-label="New item menu" aria-haspopup="true">
+          ▾
+        </button>
       </div>
       <section className="side-group">
         <h2 className="side-group__title">Mail Folders</h2>
@@ -33,12 +47,20 @@ export function MailSidebar({
               aria-current={activeFolderId === f.id}
               onClick={() => onSelectFolder(f.id)}
             >
-              <span className="folder__icon"><Icon name={f.icon} /></span>
+              <span className="folder__icon"><Icon name={ICON_MAP[f.icon]} /></span>
               <span className="folder__label">{f.label}</span>
               {f.unread > 0 && <span className="folder__count"> ({f.unread})</span>}
             </button>
           ))}
         </div>
+      </section>
+      <section className="side-group">
+        <h2 className="side-group__title">Searches</h2>
+        <div className="folder-list" />
+      </section>
+      <section className="side-group">
+        <h2 className="side-group__title">Tags</h2>
+        <div className="folder-list" />
       </section>
     </aside>
   );
