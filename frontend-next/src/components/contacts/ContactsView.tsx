@@ -22,15 +22,17 @@ export function ContactsView() {
   const [alpha, setAlpha] = useState("All");
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [rows, setRows] = useState<Contact[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    loadContactList(folderId).then((r) => {
+    loadContactList(folderId).then(({ rows: r, total: t }) => {
       if (cancelled) return;
       setRows(r);
+      setTotal(t);
       setLoading(false);
       setSelectedId(r.length ? r[0].id : null);
     });
@@ -42,6 +44,9 @@ export function ContactsView() {
   const visible = useMemo(() => alphaFilter(rows, alpha), [rows, alpha]);
   const shown = visible.slice(0, limit);
   const selected = visible.find((c) => c.id === selectedId) || null;
+  /* "All" with nothing filtered out is the only case the true folder total
+   * (which can exceed what's actually fetched, e.g. Emailed Contacts) applies */
+  const effectiveTotal = alpha === "All" ? Math.max(total, visible.length) : visible.length;
 
   function selectFolder(fid: string) {
     setFolderId(fid);
@@ -51,9 +56,9 @@ export function ContactsView() {
 
   const countText = loading
     ? ""
-    : visible.length > limit
-    ? `${Math.min(limit, visible.length)} of ${visible.length} contacts`
-    : `${visible.length} ${visible.length === 1 ? "contact" : "contacts"}`;
+    : effectiveTotal > limit
+    ? `${Math.min(limit, visible.length)} of ${effectiveTotal} contacts`
+    : `${effectiveTotal} ${effectiveTotal === 1 ? "contact" : "contacts"}`;
 
   const activeFolder = CONTACT_FOLDERS.find((f) => f.id === folderId);
 

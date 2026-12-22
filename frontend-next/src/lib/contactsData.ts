@@ -63,6 +63,32 @@ async function loadRaw(file: string): Promise<Contact[]> {
   return cache.get(file)!;
 }
 
+/* The real "Emailed Contacts" pack has ~9,948 rows (mostly auto-harvested
+ * addresses, e.g. "-eml-davidjristau@icloud.com") — real data, but too much
+ * to ship whole. We serve a genuine sorted prefix (first 600 real rows, same
+ * order the UI sorts by) plus the true total count from data/contacts.js, so
+ * the count line and "N of 9,948 contacts" pagination text are both accurate
+ * even though the full tail isn't fetched. */
+export type ContactList = { rows: Contact[]; total: number };
+
+async function loadEmailedSample(): Promise<ContactList> {
+  const key = "emailed";
+  if (!cache.has(key)) {
+    cache.set(
+      key,
+      fetch("/data/emailed-sample.json")
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows: RawRow[]) => sortContacts(rows.map(makeContact)))
+        .catch(() => [])
+    );
+  }
+  const rows = await cache.get(key)!;
+  const meta = await fetch("/data/emailed-meta.json")
+    .then((r) => (r.ok ? r.json() : { total: rows.length }))
+    .catch(() => ({ total: rows.length }));
+  return { rows, total: meta.total ?? rows.length };
+}
+
 export const CONTACT_FOLDERS = [
   { id: "7", label: "Contacts", icon: "contacts" as const },
   { id: "258", label: "addressbook", icon: "contacts" as const },
@@ -72,16 +98,20 @@ export const CONTACT_FOLDERS = [
   { id: "3", label: "Trash", icon: "trash" as const },
 ];
 
-export async function loadContactList(folderId: string): Promise<Contact[]> {
+export async function loadContactList(folderId: string): Promise<ContactList> {
   switch (folderId) {
     case "7":
-    case "258":
-      return loadRaw("contacts");
-    case "257":
-      return loadRaw("recent");
+    case "258": {
+      const rows = await loadRaw("contacts");
+      return { rows, total: rows.length };
+    }
+    case "257": {
+      const rows = await loadRaw("recent");
+      return { rows, total: rows.length };
+    }
     case "13":
-      return loadRaw("emailed");
+      return loadEmailedSample();
     default:
-      return [];
+      return { rows: [], total: 0 };
   }
 }
