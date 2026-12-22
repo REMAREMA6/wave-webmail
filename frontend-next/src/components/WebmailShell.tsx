@@ -7,7 +7,7 @@ import { MailView } from "./mail/MailView";
 import { ContactsView } from "./contacts/ContactsView";
 import { CalendarView } from "./calendar/CalendarView";
 import { TasksView } from "./tasks/TasksView";
-import { StubView } from "./StubView";
+import { PreferencesView } from "./preferences/PreferencesView";
 
 export function WebmailShell() {
   const [app, setApp] = useState<AppName>("mail");
@@ -21,7 +21,7 @@ export function WebmailShell() {
         {app === "contacts" && <ContactsView />}
         {app === "calendar" && <CalendarView />}
         {app === "tasks" && <TasksView />}
-        {app === "prefs" && <StubView title="Preferences" newLabel="Preferences" icon="gear" />}
+        {app === "prefs" && <PreferencesView />}
       </div>
     </>
   );
