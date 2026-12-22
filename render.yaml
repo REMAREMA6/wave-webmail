@@ -1,0 +1,14 @@
+# Wave Webmail — standalone static clone served on Render's global CDN
+services:
+  - type: web
+    name: wave-webmail
+    runtime: static
+    branch: main
+    autoDeployTrigger: commit
+    # Pure HTML/CSS/JS — nothing to build; publish the repo root
+    staticPublishPath: "."
+    # Client-side routing: all views live in index.html, so rewrite deep links to it
+    routes:
+      - type: rewrite
+        source: "/{path*}***"
+        destination: /index.html
