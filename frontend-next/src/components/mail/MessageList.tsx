@@ -61,7 +61,7 @@ export function MessageList({
               </div>
               <div className="c-folder" />
               <div className="c-size">{Math.round(m.size / 1024) || 1} KB</div>
-              <div className="c-date">{formatDate(m.date)}</div>
+              <div className="c-date" suppressHydrationWarning>{formatDate(m.date)}</div>
             </div>
           ))}
         </div>

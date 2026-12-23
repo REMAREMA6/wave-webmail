@@ -13,8 +13,8 @@ export function TopBar() {
         <a href="#" data-action="signout">Sign Out</a>
       </nav>
       <div className="topbar__main">
-        <a className="topbar__logo" href="#" aria-label="Astound Wave">
-          <img src="/assets/wave-logo.svg" alt="Astound Wave" width={193} height={64} />
+        <a className="topbar__logo" href="#" aria-label="Larkfield Mail home">
+          <img src="/assets/larkfield-logo.svg" alt="Larkfield Mail" width={193} height={64} />
         </a>
         <form className="searchbar" role="search">
           <button className="searchbar__menu" type="button" title="Search Mail" aria-haspopup="true">
@@ -32,7 +32,7 @@ export function TopBar() {
           <span className="topbar__account" title="Account">
             <span>{CATALOG.user.name}</span>
           </span>
-          <span className="sr-only">{"Signed in as " + CATALOG.user.email}</span>
+          <span className="sr-only">{CATALOG.user.name}</span>
         </div>
       </div>
     </header>

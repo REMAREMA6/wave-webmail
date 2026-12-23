@@ -22,8 +22,7 @@ export function ReadingPane({ message }: { message: MessageRow | null }) {
           </div>
         </div>
         <div className="msgview__scroll">
-          <p>{message.fragment}</p>
-          <p>Full message bodies will render here once the mail backend is connected.</p>
+          <p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
         </div>
       </div>
     </div>

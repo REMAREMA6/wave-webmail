@@ -181,7 +181,7 @@ function GeneralPane({ cur, setAttr }: { cur: CurFn; setAttr: SetAttrFn }) {
         <Row><BChk attr="zimbraPrefShowComposeDirection" label="Show direction buttons in compose toolbar" cur={cur} setAttr={setAttr} /></Row>
         <Row label="Font:"><BSel attr="zimbraPrefFontSize" options={[["normal", "Standard"], ["larger", "Larger"], ["smaller", "Smaller"]]} def="normal" cur={cur} setAttr={setAttr} /></Row>
         <Row label="Time Zone:"><BSel attr="zimbraPrefTimeZoneId" options={tzOptions} def="America/New_York" cur={cur} setAttr={setAttr} /></Row>
-        <Row label="Default Web App:"><BSel attr="zimbraPrefDefaultWebApp" options={[["", ""], ["preferred", "Wave Webmail"], ["html", "Standard (HTML)"]]} def="" cur={cur} setAttr={setAttr} /></Row>
+        <Row label="Default Web App:"><BSel attr="zimbraPrefDefaultWebApp" options={[["", ""], ["preferred", "Mail"], ["html", "Standard (HTML)"]]} def="" cur={cur} setAttr={setAttr} /></Row>
       </Group>
       <Group title="Searches">
         <Row label="Search Folders:">
@@ -494,7 +494,7 @@ function CalendarPane({ cur, setAttr, w }: { cur: CurFn; setAttr: SetAttrFn; w: 
         <Row label="Time Zones:"><BChk attr="zimbraPrefUseTimeZoneListInCalendar" label="Show time zone for the start and end time when creating an appointment" cur={cur} setAttr={setAttr} /></Row>
       </Group>
       <Group title="Permissions">
-        <Note>Note: Users provided below must be on this mail system ({(w.account.email || "wavecable.com").split("@")[1] || "wavecable.com"}). You may use the full email address, or just the username.</Note>
+        <Note>Note: Users provided below must be on this mail system ({(w.account.email || "larkfieldmail.com").split("@")[1] || "larkfieldmail.com"}). You may use the full email address, or just the username.</Note>
         <Row top label="Free / Busy:">
           <div>
             <BRadios attr="zimbraPrefCalendarFreeBusy" options={[
@@ -849,7 +849,7 @@ function SharingPane({ cur, setAttr }: { cur: CurFn; setAttr: SetAttrFn }) {
 function NotificationsPane({ cur, setAttr }: { cur: CurFn; setAttr: SetAttrFn }) {
   return (
     <Group title="Notifications By Email">
-      <Row label="Notify:"><BTxt attr="zimbraPrefNotificationEmailAddress" ph="e.g. bob@example.com" size={30} cur={cur} setAttr={setAttr} /></Row>
+      <Row label="Notify:"><BTxt attr="zimbraPrefNotificationEmailAddress" ph="e.g. bob@larkfieldmail.com" size={30} cur={cur} setAttr={setAttr} /></Row>
     </Group>
   );
 }
@@ -873,7 +873,7 @@ function ShortcutsPane({ groups }: { groups: ShortcutGroup[] }) {
   return (
     <div className="pref-group">
       <div className="pref-group__title">
-        Wave Webmail Keyboard Shortcuts
+        Mail Keyboard Shortcuts
         <button type="button" className="btn btn--small shortcut-print" style={{ float: "right" }} onClick={() => { try { window.print(); } catch {} }}>Print</button>
       </div>
       <div className="ZmShortcutList">

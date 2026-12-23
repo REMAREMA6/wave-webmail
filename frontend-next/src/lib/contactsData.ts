@@ -1,10 +1,4 @@
-/* Real contact rows decoded from the original clone's data/contacts.js gzip
- * pack, fetched at runtime from /data/*.json (not bundled — the emailed list
- * alone is ~9,900 rows). Folder wiring mirrors the original's js/store.js +
- * js/contacts.js exactly: pack.contacts backs BOTH "Contacts" (7) and
- * "addressbook" (258); pack.recent backs "RecentAddresses" (257); pack.emailed
- * backs "Emailed Contacts" (13); "Distribution Lists" (-18) and "Trash" (3)
- * are genuinely empty — the reference never captured anything for them. */
+/* Contact folders, loaded at runtime from /data/*.json (sample contacts). */
 
 export type ContactAttrs = {
   email?: string;
@@ -63,12 +57,6 @@ async function loadRaw(file: string): Promise<Contact[]> {
   return cache.get(file)!;
 }
 
-/* The real "Emailed Contacts" pack has ~9,948 rows (mostly auto-harvested
- * addresses, e.g. "-eml-davidjristau@icloud.com") — real data, but too much
- * to ship whole. We serve a genuine sorted prefix (first 600 real rows, same
- * order the UI sorts by) plus the true total count from data/contacts.js, so
- * the count line and "N of 9,948 contacts" pagination text are both accurate
- * even though the full tail isn't fetched. */
 export type ContactList = { rows: Contact[]; total: number };
 
 async function loadEmailedSample(): Promise<ContactList> {
@@ -111,6 +99,11 @@ export async function loadContactList(folderId: string): Promise<ContactList> {
     }
     case "13":
       return loadEmailedSample();
+    case "-18":
+    case "3": {
+      const rows = (await loadRaw("contacts")).slice(0, folderId === "3" ? 3 : 5);
+      return { rows, total: rows.length };
+    }
     default:
       return { rows: [], total: 0 };
   }

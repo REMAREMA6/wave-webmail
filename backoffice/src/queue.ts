@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+import { db, getSettings } from "./db.ts";
+import { decrypt } from "./crypto.ts";
+import { GoogleError, sendMail } from "./google.ts";
+
+const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+
+export class BadRequest extends Error {}
+
+export async function enqueue(input: { from?: unknown; to?: unknown; subject?: unknown; body?: unknown }) {
+  const all = [...new Set(String(input.to ?? "").split(/[\s,;]+/).map((s) => s.toLowerCase()).filter(Boolean))];
+  const invalid = all.filter((e) => !EMAIL.test(e));
+  if (!all.length) throw new BadRequest("Add at least one recipient.");
+  if (invalid.length) throw new BadRequest(`Not an email address: ${invalid.join(", ")}`);
+  const subject = String(input.subject ?? "").trim();
+  const body = String(input.body ?? "");
+  if (!subject || !body.trim()) throw new BadRequest("Add a subject and a message.");
+  const from = input.from ? Number(input.from) : null;
+  const { rows: accounts } = await db.query(
+    "select id from accounts where status = 'ok' and ($1::int is null or id = $1)", [from]);
+  if (!accounts.length) throw new BadRequest("No working Gmail account. Connect one in the back office.");
+
+  const { rows: stopped } = await db.query("select email from stop_list where email = any($1)", [all]);
+  const skipped = stopped.map((r) => r.email);
+  const to = all.filter((e) => !skipped.includes(e));
+  const batch = randomUUID();
+  // One email per recipient, so nobody sees anybody else's address.
+  await db.query(
+    `insert into messages (batch, account_id, pinned, recipient, subject, body)
+     select $1, $2, $3, r, $4, $5 from unnest($6::text[]) as r`,
+    [batch, from, from !== null, subject, body, to],
+  );
+  return { batch, queued: to.length, skipped };
+}
+
+/** Sends at most one queued message. Returns false when there was nothing to do. */
+export async function sendNext(): Promise<boolean> {
+  const s = await getSettings();
+  // Least-recently-used working account takes the next unpinned message.
+  const { rows: [job] } = await db.query(`
+    update messages m set status = 'sending', account_id = pick.account
+    from (
+      select q.id, a.id as account
+      from messages q
+      join accounts a on a.status = 'ok'
+        and (a.resting_until is null or a.resting_until < now())
+        and (not q.pinned or a.id = q.account_id)
+      where q.status = 'queued'
+      order by q.id,
+        (select max(sent_at) from messages x where x.account_id = a.id) nulls first, a.id
+      limit 1
+    ) pick
+    where m.id = pick.id and m.status = 'queued'
+    returning m.*`);
+  if (!job) return false;
+
+  const { rows: [account] } = await db.query("select * from accounts where id = $1", [job.account_id]);
+  try {
+    const stop = await db.query("select 1 from stop_list where email = $1", [job.recipient]);
+    if (stop.rowCount) {
+      await db.query("update messages set status = 'skipped', error = 'On the stop list' where id = $1", [job.id]);
+      return true;
+    }
+    const footer = s.footer ?? DEFAULT_FOOTER;
+    await sendMail(
+      { clientId: s.client_id, clientSecret: decrypt(s.client_secret), refreshToken: decrypt(account.token) },
+      { from: account.email, to: job.recipient, subject: job.subject, body: footer ? `${job.body}\n\n${footer}` : job.body },
+    );
+    await db.query("update messages set status = 'sent', sent_at = now() where id = $1", [job.id]);
+  } catch (e) {
+    const kind = e instanceof GoogleError ? e.kind : "other";
+    const message = e instanceof Error ? e.message : String(e);
+    if (kind === "other") {
+      await db.query("update messages set status = 'failed', error = $2 where id = $1", [job.id, message]);
+    } else {
+      // The account is the problem, not the message: put the message back.
+      await db.query("update messages set status = 'queued', error = $2 where id = $1", [job.id, message]);
+      if (kind === "limit") {
+        await db.query("update accounts set resting_until = now() + interval '1 hour' where id = $1", [account.id]);
+      } else {
+        await db.query("update accounts set status = 'reconnect' where id = $1", [account.id]);
+      }
+    }
+  }
+  return true;
+}
+
+export const DEFAULT_FOOTER = 'If you would rather not hear from me again, reply "stop".';
+
+export async function runWorker() {
+  // Anything left mid-send by a restart may or may not have gone out. Never resend it blindly.
+  await db.query(
+    "update messages set status = 'failed', error = 'Interrupted by a restart: check your Sent folder' where status = 'sending'");
+  for (;;) {
+    let wait = 2_000;
+    try {
+      if (await sendNext()) {
+        const gap = Number((await getSettings()).gap_seconds ?? 20);
+        wait = Math.max(gap, 1) * 1000;
+      }
+    } catch (e) {
+      console.error("worker:", e);
+      wait = 10_000;
+    }
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}

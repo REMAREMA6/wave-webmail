@@ -1,5 +1,7 @@
 "use client";
 
+import { sampleTasks } from "@/lib/sampleData";
+
 import { useRef, useState } from "react";
 import { Icon } from "@/lib/icons";
 import { Modal } from "../common/Modal";
@@ -15,7 +17,7 @@ const BASE_NOW = new Date();
 type DialogState = { task: Task | null } | null;
 
 export function TasksView() {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>(sampleTasks);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [list, setList] = useState<"Tasks" | "Trash">("Tasks");
   const [miniY, setMiniY] = useState(BASE_NOW.getFullYear());

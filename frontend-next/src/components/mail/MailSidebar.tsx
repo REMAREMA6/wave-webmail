@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon } from "@/lib/icons";
-import { Folder } from "@/lib/catalog";
+import { CATALOG, Folder } from "@/lib/catalog";
 
 const ICON_MAP: Record<Folder["icon"], string> = {
   fInbox: "mail",
@@ -56,11 +56,19 @@ export function MailSidebar({
       </section>
       <section className="side-group">
         <h2 className="side-group__title">Searches</h2>
-        <div className="folder-list" />
+        <div className="folder-list">
+          {CATALOG.searches.map((n) => (
+            <button key={n} type="button" className="folder"><span className="folder__icon"><Icon name="search" /></span><span className="folder__label">{n}</span></button>
+          ))}
+        </div>
       </section>
       <section className="side-group">
         <h2 className="side-group__title">Tags</h2>
-        <div className="folder-list" />
+        <div className="folder-list">
+          {CATALOG.tags.map((n) => (
+            <button key={n} type="button" className="folder"><span className="folder__icon"><Icon name="tag" /></span><span className="folder__label">{n}</span></button>
+          ))}
+        </div>
       </section>
     </aside>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { sampleEvents } from "@/lib/sampleData";
+
 import { useMemo, useRef, useState } from "react";
 import { Icon } from "@/lib/icons";
 import { Modal } from "../common/Modal";
@@ -18,7 +20,7 @@ const PX_PER_HOUR = 38;
 type DialogState = { event: CalEvent | null; dateKey?: string; hour?: number } | null;
 
 export function CalendarView() {
-  const [events, setEvents] = useState<CalEvent[]>([]);
+  const [events, setEvents] = useState<CalEvent[]>(sampleEvents);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [date, setDate] = useState(() => atMidnight(BASE_NOW));
   const [view, setView] = useState<CalView>("workWeek");
