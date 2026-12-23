@@ -1,0 +1,60 @@
+name: Interface facet conformance
+
+on:
+  push:
+    branches: [feature/nextjs-frontend, main]
+  pull_request:
+
+jobs:
+  build-and-compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build independent (Next.js) static export
+        working-directory: frontend-next
+        run: |
+          npm install
+          npm run build
+
+      - name: Serve reference and independent builds
+        run: |
+          npx --yes serve -l 5174 . >/tmp/serve-reference.log 2>&1 &
+          npx --yes serve -l 5175 frontend-next/out >/tmp/serve-independent.log 2>&1 &
+          for port in 5174 5175; do
+            for i in $(seq 1 30); do
+              if curl -sf "http://127.0.0.1:$port" >/dev/null; then break; fi
+              sleep 1
+            done
+          done
+
+      - name: Install conformance harness
+        working-directory: conformance/runtime
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Run Interface facet capture and comparison
+        working-directory: conformance/runtime
+        env:
+          REFERENCE_URL: http://127.0.0.1:5174
+          INDEPENDENT_URL: http://127.0.0.1:5175
+        run: npm run capture
+
+      - name: Upload conformance output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interface-facet-conformance
+          path: conformance/runtime-output
+          retention-days: 14
+
+      - name: Show server logs on failure
+        if: failure()
+        run: |
+          echo "--- reference server ---"; cat /tmp/serve-reference.log || true
+          echo "--- independent server ---"; cat /tmp/serve-independent.log || true

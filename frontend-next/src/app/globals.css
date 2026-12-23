@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "../styles/wave.css";
+
+/* Tailwind resets some base element styles; the original Wave CSS
+ * (imported above) owns the visual design for the webmail shell. */
