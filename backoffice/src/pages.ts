@@ -44,7 +44,7 @@ ${ready ? '<p><a href="/oauth/start"><button type="button">Add Gmail account</bu
 
 <section><h2>Sending</h2>
 <form method="post" action="/settings/sending">
-<label>Password people type on the front site<input type="password" name="send_password" autocomplete="new-password" placeholder="${s.send_password ? "Saved. Leave empty to keep it" : "Choose one"}"></label>
+<label>Password people type on the front site<input type="password" name="send_password" autocomplete="new-password" placeholder="${s.send_password ? "Saved. Leave empty to keep it" : "Optional"}"></label>
 <label>Seconds between emails<input type="number" name="gap_seconds" min="1" value="${esc(s.gap_seconds ?? 20)}"></label>
 <label>Line added under every email<textarea name="footer" rows="2">${esc(d.footer)}</textarea></label>
 <button>Save</button></form></section>

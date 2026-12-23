@@ -48,8 +48,8 @@ const go = (res: ServerResponse, notice = "", extra: Record<string, string> = {}
 /** The front site's API. It is guarded by the send password, not the admin cookie. */
 async function api(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
   const saved = (await getSettings()).send_password;
-  if (!saved) return json(res, { error: "Set the send password in the back office first." }, 503);
-  if (!same(String(req.headers["x-send-password"] ?? ""), decrypt(saved))) {
+  // No send password saved means the front site is open.
+  if (saved && !same(String(req.headers["x-send-password"] ?? ""), decrypt(saved))) {
     await new Promise((r) => setTimeout(r, 500));
     return json(res, { error: "Wrong password." }, 401);
   }
@@ -79,13 +79,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const form = req.method === "POST" ? new URLSearchParams(await readBody(req)) : new URLSearchParams();
 
   if (path === "/login" && req.method === "POST") {
-    if (!same(form.get("password") ?? "", process.env.ADMIN_PASSWORD!)) {
+    if (!same(form.get("password") ?? "", process.env.ADMIN_PASSWORD ?? "")) {
       await new Promise((r) => setTimeout(r, 1000));
       return html(res, loginPage("Wrong password."), 401);
     }
     return go(res, "", { "set-cookie": `admin=${stamp("admin", WEEK)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${WEEK}${secure}` });
   }
-  if (!valid("admin", cookie(req, "admin"))) return html(res, loginPage(), path === "/" ? 200 : 401);
+  if (process.env.ADMIN_PASSWORD && !valid("admin", cookie(req, "admin"))) return html(res, loginPage(), path === "/" ? 200 : 401);
 
   const s = await getSettings();
   const redirectUri = `${baseUrl(req)}/oauth/callback`;

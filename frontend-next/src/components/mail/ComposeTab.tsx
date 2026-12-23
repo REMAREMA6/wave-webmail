@@ -29,7 +29,7 @@ export function ComposeTab({ onClose }: { onClose: () => void }) {
   const [batch, setBatch] = useState<{ batch: string; queued: number; skipped: string[] } | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
 
-  async function unlock(value: string) {
+  async function unlock(value: string, silent = false) {
     setError("");
     setBusy(true);
     try {
@@ -37,7 +37,9 @@ export function ComposeTab({ onClose }: { onClose: () => void }) {
       setPassword(value);
       try { localStorage.setItem(KEY, value); } catch {}
     } catch (e) {
-      setError((e as Error).message);
+      // The first try has no password; "Wrong password" then just means one is needed.
+      const message = (e as Error).message;
+      if (!silent || message !== "Wrong password.") setError(message);
     }
     setBusy(false);
   }
@@ -46,7 +48,7 @@ export function ComposeTab({ onClose }: { onClose: () => void }) {
     let saved: string | null = null;
     try { saved = localStorage.getItem(KEY); } catch {}
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (saved) void unlock(saved);
+    void unlock(saved ?? "", true);
   }, []);
 
   useEffect(() => {

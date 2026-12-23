@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-// One secret to set on the host: ADMIN_PASSWORD. It signs the login cookie and
-// encrypts Google tokens. Changing it means reconnecting the Gmail accounts.
-const key = () => createHash("sha256").update(`wave:${process.env.ADMIN_PASSWORD}`).digest();
+// Signs cookies and encrypts Google tokens. Derived from DATABASE_URL, so adding
+// or changing ADMIN_PASSWORD keeps the accounts connected.
+const key = () => createHash("sha256").update(`wave:${process.env.DATABASE_URL}`).digest();
 
 export function encrypt(text: string) {
   const iv = randomBytes(12);

@@ -44,6 +44,13 @@ test("sign in, connect an account, send, respect the stop list", async () => {
   const rows: any = await (await api(`/api/status?batch=${sent.batch}`, "front")).json();
   assert.deepEqual(rows.map((r: any) => r.status), ["sent", "sent"]);
 
+  // Without any password, both sites are open.
+  delete process.env.ADMIN_PASSWORD;
+  await db.query("delete from settings where key = 'send_password'");
+  cookie = "";
+  assert.equal((await api("/api/accounts", "")).status, 200);
+  assert.match(await (await fetch(base)).text(), /Client secret/);
+
   server.close();
   await db.end();
 });
