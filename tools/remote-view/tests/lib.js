@@ -16,4 +16,4 @@ const set = (el, value) => {
 };
 const meta = () => $('[data-role=meta]')?.textContent || '';
 const row = (subject) => $$('.msg-row').find((r) => r.querySelector('.s')?.textContent === subject);
-const folder = async (name) => { const el = $$('aside button, aside a, .side button').find((b) => b.textContent.trim().startsWith(name)); el?.click(); await sleep(2500); return !!el; };
+const folder = async (name) => { const el = $$('.sidebar .folder').find((b) => b.textContent.trim().startsWith(name)); el?.click(); await sleep(2500); return !!el; };

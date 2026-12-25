@@ -12,7 +12,7 @@ if (test) {
   await sleep(4000);
   out.tag = meta();
 }
-const withFile = $$('.side button, aside button, aside a').find((b) => b.textContent.trim().startsWith('With attachments'));
+const withFile = $$('.sidebar .folder').find((b) => b.textContent.trim().startsWith('With attachments'));
 withFile?.click();
 await sleep(4000);
 out.messagesWithFiles = $$('.msg-row').length;
