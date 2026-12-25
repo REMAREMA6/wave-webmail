@@ -40,6 +40,13 @@ export function MailView({
   const wanted = limit || pageSize;
   const ready = prefs !== null;
 
+  // A "Done." or "Tagged ..." note gives way to the message count again after a few seconds.
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(""), 6000);
+    return () => clearTimeout(timer);
+  }, [note]);
+
   const load = useCallback(async () => {
     if (!ready) return;
     const run = ++latest.current;
