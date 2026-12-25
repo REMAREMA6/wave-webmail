@@ -78,7 +78,7 @@ const readBody = (req) => new Promise((ok) => {
 });
 
 await connect();
-http.createServer(async (req, res) => {
+const phone = http.createServer(async (req, res) => {
   try {
     const url = req.url.split('?')[0];
     const prefix = `/k/${KEY}/`;
@@ -92,4 +92,20 @@ http.createServer(async (req, res) => {
     await actions[route](JSON.parse((await readBody(req)) || '{}'));
     res.end('ok');
   } catch { res.writeHead(500); res.end('error'); }
-}).listen(7860, '127.0.0.1', () => console.log('ready'));
+});
+phone.listen(7860, '127.0.0.1', () => console.log('ready'));
+
+// Only reachable from this machine: lets a test script read the page and act on it.
+http.createServer(async (req, res) => {
+  try {
+    const route = req.url.slice(1);
+    const body = JSON.parse((await readBody(req)) || '{}');
+    if (route === 'eval') {
+      const out = await send('script.evaluate', { expression: body.js, target: { context }, awaitPromise: true });
+      return res.end(JSON.stringify(out.result?.value ?? out.exceptionDetails?.text ?? null));
+    }
+    if (!Object.hasOwn(actions, route)) { res.writeHead(404); return res.end(); }
+    await actions[route](body);
+    res.end('ok');
+  } catch (e) { res.writeHead(500); res.end(String(e.message)); }
+}).listen(7861, '127.0.0.1');
