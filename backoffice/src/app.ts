@@ -2,18 +2,19 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { randomBytes } from "node:crypto";
 import { db, getSettings, setSetting } from "./db.ts";
 import { decrypt, encrypt, same, sign } from "./crypto.ts";
-import { authUrl, exchangeCode } from "./google.ts";
+import { authUrl, exchangeCode, GoogleError } from "./google.ts";
+import * as mail from "./gmail.ts";
 import { BadRequest, DEFAULT_FOOTER, enqueue } from "./queue.ts";
 import { home, loginPage, page } from "./pages.ts";
 
 const WEEK = 7 * 24 * 3600;
 
-async function readBody(req: IncomingMessage) {
+async function readBody(req: IncomingMessage, limit = 200_000) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 200_000) throw new BadRequest("Too large.");
+    if (size > limit) throw new BadRequest("Too large.");
     chunks.push(c);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -46,25 +47,82 @@ const go = (res: ServerResponse, notice = "", extra: Record<string, string> = {}
   res.writeHead(303, { location: notice ? `/?notice=${encodeURIComponent(notice)}` : "/", ...extra }).end();
 
 /** The front site's API. It is guarded by the send password, not the admin cookie. */
+const failures: number[] = [];
+
 async function api(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
   const saved = (await getSettings()).send_password;
-  // No send password saved means the front site is open.
-  if (saved && !same(String(req.headers["x-send-password"] ?? ""), decrypt(saved))) {
+  // The API reads and sends real mail, so it stays shut until both passwords exist.
+  if (!process.env.ADMIN_PASSWORD) return json(res, { error: "Add ADMIN_PASSWORD on the server first." }, 403);
+  if (!saved) return json(res, { error: "Save a front site password in the back office first (under Sending)." }, 403);
+  if (failures.length >= 20 && Date.now() - failures[0] < 10 * 60_000) {
+    return json(res, { error: "Too many wrong passwords. Wait ten minutes." }, 429);
+  }
+  if (!same(String(req.headers["x-send-password"] ?? ""), decrypt(saved))) {
+    failures.push(Date.now());
+    if (failures.length > 20) failures.shift();
     await new Promise((r) => setTimeout(r, 500));
     return json(res, { error: "Wrong password." }, 401);
   }
-  if (req.method === "GET" && path === "/api/accounts") {
-    const { rows } = await db.query("select id, email from accounts where status = 'ok' order by email");
-    return json(res, rows);
-  }
-  if (req.method === "POST" && path === "/api/send") {
+  const get = req.method === "GET";
+  const q = (k: string) => url.searchParams.get(k) || undefined;
+  const num = (v: unknown) => (v ? Number(v) : undefined);
+  let data: any = {};
+  if (!get) {
+    // A JSON content type cannot be sent cross-site without permission, so this also blocks forged requests.
     if (!String(req.headers["content-type"]).includes("application/json")) throw new BadRequest("Send JSON.");
-    return json(res, await enqueue(JSON.parse(await readBody(req))));
+    data = JSON.parse(await readBody(req, 2_000_000));
   }
-  if (req.method === "GET" && path === "/api/status") {
-    const { rows } = await db.query(
-      "select recipient, status, error from messages where batch = $1 order by id", [url.searchParams.get("batch")]);
-    return json(res, rows);
+  const route = `${req.method} ${path}`;
+
+  switch (route) {
+    case "GET /api/accounts": {
+      const { rows } = await db.query("select id, email from accounts where status = 'ok' order by email");
+      return json(res, rows);
+    }
+    case "POST /api/send": return json(res, await enqueue(data));
+    case "GET /api/status": {
+      const { rows } = await db.query(
+        "select recipient, status, error from messages where batch = $1 order by id", [q("batch") ?? ""]);
+      return json(res, rows);
+    }
+    case "GET /api/mail":
+      return json(res, await mail.list({
+        folder: q("folder") ?? "inbox", accountId: num(q("account")), q: q("q"), tag: q("tag"),
+        limit: Math.min(num(q("limit")) ?? 25, 100),
+      }));
+    case "GET /api/message": return json(res, await mail.read(Number(q("account")), q("id") ?? ""));
+    case "GET /api/attachment": {
+      const file = await mail.attachment(Number(q("account")), q("id") ?? "", q("attachment") ?? "");
+      return res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" }).end(file);
+    }
+    case "POST /api/action":
+      for (const m of data.messages ?? []) await mail.act(Number(m.accountId), String(m.id), data.action, data.tag);
+      return json(res, {});
+    case "GET /api/counts": return json(res, await mail.counts(num(q("account"))));
+    case "GET /api/tags": return json(res, await mail.tags());
+    case "POST /api/tags": await mail.createTag(String(data.name ?? "").trim()); return json(res, {});
+    case "POST /api/write":
+      if (!data.draft && !String(data.to ?? "").includes("@")) throw new BadRequest("Add a recipient.");
+      await mail.write({ ...data, to: String(data.to ?? ""), subject: String(data.subject ?? ""), body: String(data.body ?? "") });
+      return json(res, {});
+    case "POST /api/discard": await mail.discard(Number(data.accountId), String(data.id)); return json(res, {});
+    case "POST /api/password":
+      if (!/^[\x20-\x7e]{6,}$/.test(String(data.next ?? ""))) throw new BadRequest("Use at least 6 letters, numbers or symbols.");
+      await setSetting("send_password", encrypt(String(data.next)));
+      return json(res, {});
+  }
+
+  // Contacts, calendar, tasks and preferences: one saved document each.
+  const doc = /^\/api\/data\/(contacts|events|tasks|prefs)$/.exec(path)?.[1];
+  if (doc && get) {
+    const { rows } = await db.query("select value from docs where key = $1", [doc]);
+    return json(res, { value: rows[0]?.value ?? null });
+  }
+  if (doc && req.method === "PUT") {
+    await db.query(
+      "insert into docs (key, value) values ($1, $2) on conflict (key) do update set value = $2",
+      [doc, JSON.stringify(data.value)]);
+    return json(res, {});
   }
   return json(res, { error: "Not found." }, 404);
 }
@@ -164,8 +222,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 export const app = () =>
   createServer((req, res) => {
     handle(req, res).catch((e) => {
-      const bad = e instanceof BadRequest || e instanceof SyntaxError;
+      const bad = e instanceof BadRequest || e instanceof SyntaxError || e instanceof mail.NotFound;
+      const google = e instanceof GoogleError;
       if (!bad) console.error(e);
-      if (!res.headersSent) json(res, { error: bad ? e.message : "Something went wrong on the server." }, bad ? 400 : 500);
+      const message = bad || google ? e.message : "Something went wrong on the server.";
+      if (!res.headersSent) json(res, { error: message }, bad ? 400 : google ? 502 : 500);
     });
   });

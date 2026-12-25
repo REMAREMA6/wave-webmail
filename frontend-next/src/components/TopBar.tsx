@@ -1,40 +1,112 @@
 "use client";
 
+import { useState } from "react";
 import { Icon } from "@/lib/icons";
 import { CATALOG } from "@/lib/catalog";
+import { call, setPassword } from "@/lib/api";
+import { Menu } from "./common/Menu";
+import { Modal } from "./common/Modal";
 
-export function TopBar() {
+export function TopBar({
+  onHome, onSearch, onSignOut,
+}: {
+  onHome: () => void;
+  onSearch: (where: "mail" | "contacts", text: string) => void;
+  onSignOut: () => void;
+}) {
+  const [dialog, setDialog] = useState<"password" | "help" | null>(null);
+  const [where, setWhere] = useState<"mail" | "contacts">("mail");
+  const [error, setError] = useState("");
+
+  async function changePassword(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const next = String(data.get("next"));
+    setError("");
+    if (next !== String(data.get("again"))) return setError("The two passwords are not the same.");
+    try {
+      await call("/api/password", { next });
+      setPassword(next);
+      setDialog(null);
+      window.alert("Password changed.");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   return (
     <header className="topbar">
       <nav className="toplinks" aria-label="Account links">
-        <a href="#" data-action="modern">Modern Web Client</a>
-        <a href="#" data-action="changePassword">Change Password</a>
-        <a role="link" tabIndex={0} data-action="help">Help</a>
-        <a href="#" data-action="signout">Sign Out</a>
+        <button type="button" onClick={() => { setError(""); setDialog("password"); }}>Change Password</button>
+        <button type="button" onClick={() => setDialog("help")}>Help</button>
+        <button type="button" onClick={onSignOut}>Sign Out</button>
       </nav>
       <div className="topbar__main">
-        <a className="topbar__logo" href="#" aria-label="Larkfield Mail home">
+        <button type="button" className="topbar__logo" onClick={onHome} aria-label="Larkfield Mail home">
           <img src="/assets/larkfield-logo.svg" alt="Larkfield Mail" width={193} height={64} />
-        </a>
-        <form className="searchbar" role="search">
-          <button className="searchbar__menu" type="button" title="Search Mail" aria-haspopup="true">
-            <span className="searchbar__menu-label">Mail</span>
-            <span className="searchbar__menu-icon"><Icon name="search" /></span>
-            <span className="searchbar__menu-arrow"><Icon name="chevronDown" /></span>
-          </button>
-          <input type="search" placeholder="Search" aria-label="Search mail" autoComplete="off" />
+        </button>
+        <form
+          className="searchbar" role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSearch(where, String(new FormData(e.currentTarget).get("q")).trim());
+          }}
+        >
+          <Menu
+            className="searchbar__menu" title="Choose what to search"
+            label={
+              <>
+                <span className="searchbar__menu-label">{where === "mail" ? "Mail" : "Contacts"}</span>
+                <span className="searchbar__menu-icon"><Icon name="search" /></span>
+                <span className="searchbar__menu-arrow"><Icon name="chevronDown" /></span>
+              </>
+            }
+            items={[
+              { label: "Mail", checked: where === "mail", onClick: () => setWhere("mail") },
+              { label: "Contacts", checked: where === "contacts", onClick: () => setWhere("contacts") },
+            ]}
+          />
+          <input name="q" type="search" placeholder="Search" aria-label="Search" autoComplete="off" />
           <button className="searchbar__btn" type="submit" title="Search" aria-label="Search">
             <Icon name="search" />
           </button>
         </form>
         <div className="topbar__user">
-          <span className="topbar__quota" aria-hidden="true"><span className="topbar__quota-used" /></span>
           <span className="topbar__account" title="Account">
             <span>{CATALOG.user.name}</span>
           </span>
-          <span className="sr-only">{CATALOG.user.name}</span>
         </div>
       </div>
+
+      {dialog === "password" && (
+        <Modal
+          title="Change Password" onClose={() => setDialog(null)}
+          buttons={[
+            { label: "Cancel" },
+            {
+              label: "Save", primary: true,
+              onClick: () => {
+                void changePassword(document.getElementById("password-form") as HTMLFormElement);
+                return false;
+              },
+            },
+          ]}
+        >
+          <form id="password-form" className="compose-tab__form" onSubmit={(e) => e.preventDefault()}>
+            {error && <p role="alert" className="compose-tab__error">{error}</p>}
+            <label className="compose-field">New password<input type="password" name="next" autoComplete="new-password" /></label>
+            <label className="compose-field">New password again<input type="password" name="again" autoComplete="new-password" /></label>
+          </form>
+        </Modal>
+      )}
+      {dialog === "help" && (
+        <Modal title="Help" onClose={() => setDialog(null)} buttons={[{ label: "Close", primary: true }]}>
+          <p><b>New Message</b> sends a separate email to each address in the To box. The accounts take turns unless you pick one.</p>
+          <p><b>Reply, Reply to All and Forward</b> send from the account that received the message.</p>
+          <p><b>Delete</b> moves mail to Trash. Deleting from Drafts removes the draft for good.</p>
+          <p><b>Search</b> accepts Gmail searches, for example <i>from:ann</i> or <i>has:attachment</i>.</p>
+          <p><b>Keys:</b> C new message, R reply, A reply to all, F forward, Del delete, / search, G then M, A, C, T or P to change screen.</p>
+        </Modal>
+      )}
     </header>
   );
 }

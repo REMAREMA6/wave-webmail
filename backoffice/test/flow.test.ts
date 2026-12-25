@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { app } from "../src/app.ts";
 import { db, migrate } from "../src/db.ts";
 import { sendNext } from "../src/queue.ts";
-import { outbox } from "./fake-google.ts";
+import { drafts, mailbox, outbox } from "./fake-google.ts";
 
 test("sign in, connect an account, send, respect the stop list", async () => {
-  await db.query("drop table if exists messages, accounts, settings, stop_list");
+  await db.query("drop table if exists messages, accounts, settings, stop_list, docs");
   await migrate();
   const server = app().listen(0);
   const base = `http://localhost:${(server.address() as any).port}`;
@@ -44,11 +44,55 @@ test("sign in, connect an account, send, respect the stop list", async () => {
   const rows: any = await (await api(`/api/status?batch=${sent.batch}`, "front")).json();
   assert.deepEqual(rows.map((r: any) => r.status), ["sent", "sent"]);
 
-  // Without any password, both sites are open.
+  // Reading the mailbox.
+  const get = async (path: string) => (await api(path, "front")).json() as Promise<any>;
+  const inbox = await get("/api/mail?folder=inbox");
+  assert.deepEqual(inbox.errors, []);
+  const first = inbox.messages[0];
+  assert.equal(first.subject, "Question");
+  assert.equal(first.unread, true);
+  const full = await get(`/api/message?account=${first.accountId}&id=m1`);
+  assert.equal(full.body, "Hello there");
+  assert.equal(full.attachments[0].name, "note.txt");
+
+  // Actions, tags.
+  const act = (action: string, tag?: string) =>
+    api("/api/action", "front", { action, tag, messages: [{ accountId: first.accountId, id: "m1" }] });
+  await act("read"); await act("flag"); await act("tag", "Client"); await act("archive");
+  assert.deepEqual(mailbox.get("m1")!.labels.sort(), ["L1", "STARRED"]);
+  assert.deepEqual(await get("/api/tags"), ["Client"]);
+  assert.deepEqual((await get(`/api/message?account=${first.accountId}&id=m1`)).tags, ["Client"]);
+  await act("trash");
+  assert.deepEqual(mailbox.get("m1")!.labels, ["TRASH"]);
+  assert.equal((await act("nonsense")).status, 400);
+
+  // Reply and forward keep the thread and the attachment; no sales footer is added.
+  const write = (extra: object) =>
+    api("/api/write", "front", { accountId: first.accountId, to: "ann@example.com", subject: "Re: Question", body: "Yes", ...extra });
+  assert.equal((await write({ threadId: "t1", inReplyTo: "<q1@example.com>", forwardOf: "m1" })).status, 200);
+  assert.match(outbox[2], /In-Reply-To: <q1@example.com>/);
+  assert.match(outbox[2], /filename="note.txt"/);
+  assert.ok(!outbox[2].includes(Buffer.from("reply stop").toString("base64")));
+  await write({ draft: true });
+  assert.equal(drafts.length, 1);
+  await write({ draftId: "dm0" });
+  assert.equal(drafts.length, 0);
+
+  // Saved data and password change.
+  assert.equal((await get("/api/data/tasks")).value, null);
+  await fetch(`${base}/api/data/tasks`, {
+    method: "PUT", headers: { "x-send-password": "front", "content-type": "application/json" },
+    body: JSON.stringify({ value: [{ id: "1" }] }),
+  });
+  assert.deepEqual((await get("/api/data/tasks")).value, [{ id: "1" }]);
+  assert.equal((await api("/api/password", "front", { next: "no" })).status, 400);
+  assert.equal((await api("/api/password", "front", { next: "front-two" })).status, 200);
+  assert.equal((await api("/api/accounts", "front")).status, 401);
+
+  // Without a password the back office is open, but the mail API stays shut.
   delete process.env.ADMIN_PASSWORD;
-  await db.query("delete from settings where key = 'send_password'");
   cookie = "";
-  assert.equal((await api("/api/accounts", "")).status, 200);
+  assert.equal((await api("/api/mail", "front-two")).status, 403);
   assert.match(await (await fetch(base)).text(), /Client secret/);
 
   server.close();

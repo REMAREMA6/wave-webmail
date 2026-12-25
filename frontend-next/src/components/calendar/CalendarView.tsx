@@ -1,6 +1,8 @@
 "use client";
 
 import { sampleEvents } from "@/lib/sampleData";
+import { useDoc } from "@/lib/api";
+import { Menu, tagItems } from "../common/Menu";
 
 import { useMemo, useRef, useState } from "react";
 import { Icon } from "@/lib/icons";
@@ -20,7 +22,9 @@ const PX_PER_HOUR = 38;
 type DialogState = { event: CalEvent | null; dateKey?: string; hour?: number } | null;
 
 export function CalendarView() {
-  const [events, setEvents] = useState<CalEvent[]>(sampleEvents);
+  const [stored, setEvents] = useDoc<CalEvent[]>("events", sampleEvents);
+  const events = stored ?? [];
+  const [tag, setTag] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [date, setDate] = useState(() => atMidnight(BASE_NOW));
   const [view, setView] = useState<CalView>("workWeek");
@@ -32,7 +36,14 @@ export function CalendarView() {
   const subjRef = useRef<HTMLInputElement>(null);
 
   const selected = events.find((e) => e.id === selectedId) || null;
-  const visEvents = showCalendar ? events : [];
+  const tags = [...new Set(events.flatMap((e) => e.tags ?? []))].sort();
+  const visEvents = showCalendar ? events.filter((e) => !tag || e.tags?.includes(tag)) : [];
+  function toggleTag(name: string) {
+    if (!selected) return;
+    const mine = selected.tags ?? [];
+    const next = mine.includes(name) ? mine.filter((t) => t !== name) : [...mine, name];
+    setEvents((evs) => evs.map((e) => (e.id === selected.id ? { ...e, tags: next } : e)));
+  }
 
   function goto(d: Date) { setDate(atMidnight(d)); setMiniY(d.getFullYear()); setMiniM(d.getMonth()); }
 
@@ -86,7 +97,7 @@ export function CalendarView() {
     if (e <= s) { window.alert("End time must be after the start time."); return false; }
     const obj: CalEvent = {
       id: editing ? editing.id : "ev-" + Date.now().toString(36),
-      subject, start: s, end: e, loc, notes, allDay,
+      subject, start: s, end: e, loc, notes, allDay, tags: editing?.tags,
     };
     setEvents((evs) => {
       if (editing) return evs.map((x) => (x.id === editing.id ? obj : x));
@@ -109,7 +120,7 @@ export function CalendarView() {
     <section className="appview" data-app="calendar">
       <aside className="sidebar cal-sidebar">
         <div className="newmsg-wrap">
-          <button className="newmsg" onClick={() => openNew()} title="Create a new appointment">New Appointment</button>
+          <button className="newmsg" disabled={!stored} onClick={() => openNew()} title="Create a new appointment">New Appointment</button>
           <button
             className="newmsg__caret"
             title="New"
@@ -135,6 +146,19 @@ export function CalendarView() {
             </div>
           </div>
         </section>
+        {tags.length > 0 && (
+          <section className="side-group">
+            <h2 className="side-group__title">Tags</h2>
+            <div className="folder-list">
+              {tags.map((t) => (
+                <button key={t} type="button" className="folder" aria-current={tag === t} onClick={() => setTag(tag === t ? "" : t)}>
+                  <span className="folder__icon"><Icon name="tag" /></span>
+                  <span className="folder__label">{t}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </aside>
 
       <main className="main">
@@ -142,13 +166,12 @@ export function CalendarView() {
           <button className="tb-btn" title="Delete selected item(s)" disabled={!selected} onClick={deleteSelected}>
             <Icon name="trash" /> Delete
           </button>
-          <button className="tb-btn tb-btn--icon" title="Move selected item(s)" aria-haspopup="true" disabled>
-            <Icon name="move" />
+          <button className="tb-btn" title="Edit the selected appointment" disabled={!selected} onClick={editSelected}>
+            <Icon name="edit" /> Edit
           </button>
-          <button className="tb-btn tb-btn--icon" title="Tag selected item(s)" aria-haspopup="true" disabled>
-            <Icon name="tag" />
-          </button>
-          <button className="tb-btn tb-btn--icon" title="Print calendar" onClick={() => { try { window.print(); } catch {} }}>
+          <Menu className="tb-btn tb-btn--icon" title="Tag selected item" disabled={!selected} label={<Icon name="tag" />}
+            items={tagItems(tags, selected?.tags ?? [], toggleTag)} />
+          <button className="tb-btn tb-btn--icon" title="Print calendar" onClick={() => window.print()}>
             <Icon name="print" />
           </button>
           <button className="tb-btn tb-btn--plain" title="Show the calendar for today [y]" onClick={goToday}>Today</button>
@@ -182,7 +205,7 @@ export function CalendarView() {
               onNewAt={(k) => openNew({ dateKey: k, hour: 9 })} />
           )}
           {view === "list" && (
-            <ListView events={events} selectedId={selectedId} onSelect={selectEvent} onEdit={(e) => { selectEvent(e.id); openEdit(e); }} />
+            <ListView events={visEvents} selectedId={selectedId} onSelect={selectEvent} onEdit={(e) => { selectEvent(e.id); openEdit(e); }} />
           )}
           {(view === "day" || view === "week" || view === "workWeek") && (
             <WeekGrid view={view} date={date} events={visEvents} selectedId={selectedId}
