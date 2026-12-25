@@ -128,7 +128,8 @@ export async function list(opts: { folder: string; accountId?: number; q?: strin
       return [];
     }
   }));
-  return { messages: per.flat().sort((x, y) => y.date - x.date), errors };
+  // Each account returns up to the limit, so cut the merged list back to the page size asked for.
+  return { messages: per.flat().sort((x, y) => y.date - x.date).slice(0, opts.limit), errors };
 }
 
 const decode = (data: string) => Buffer.from(data, "base64url").toString("utf8");
