@@ -3,6 +3,8 @@
 import { sampleTasks } from "@/lib/sampleData";
 
 import { useRef, useState } from "react";
+import { useDoc } from "@/lib/api";
+import { Menu, tagItems } from "../common/Menu";
 import { Icon } from "@/lib/icons";
 import { Modal } from "../common/Modal";
 import { MiniCal } from "../calendar/CalendarView";
@@ -17,7 +19,10 @@ const BASE_NOW = new Date();
 type DialogState = { task: Task | null } | null;
 
 export function TasksView() {
-  const [tasks, setTasks] = useState<Task[]>(sampleTasks);
+  const [stored, setTasks] = useDoc<Task[]>("tasks", sampleTasks);
+  const tasks = stored ?? [];
+  const [tag, setTag] = useState("");
+  const [sort, setSort] = useState<"date" | "priority" | "subject">("date");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [list, setList] = useState<"Tasks" | "Trash">("Tasks");
   const [miniY, setMiniY] = useState(BASE_NOW.getFullYear());
@@ -29,9 +34,11 @@ export function TasksView() {
 
   const selected = tasks.find((t) => t.id === selectedId) || null;
   const rows = tasks
-    .filter((t) => (list === "Trash" ? t.list === "Trash" : t.list !== "Trash"))
+    .filter((t) => (list === "Trash" ? t.list === "Trash" : t.list !== "Trash") && (!tag || t.tags?.includes(tag)))
     .slice()
     .sort((a, b) => {
+      if (sort === "subject") return a.subject.localeCompare(b.subject);
+      if (sort === "priority") return PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority);
       const ac = isDone(a) ? 1 : 0, bc = isDone(b) ? 1 : 0;
       if (ac !== bc) return ac - bc;
       if (a.due && b.due && a.due !== b.due) return a.due - b.due;
@@ -42,9 +49,20 @@ export function TasksView() {
 
   function openDialog(t: Task | null) { setDialog({ task: t }); }
   function editSelected() { if (selected) openDialog(selected); }
+  const tags = [...new Set(tasks.flatMap((t) => t.tags ?? []))].sort();
+  function change(patch: Partial<Task>) {
+    if (!selected) return;
+    setTasks((ts) => ts.map((t) => (t.id === selected.id ? { ...t, ...patch } : t)));
+  }
+  function toggleTag(name: string) {
+    const mine = selected?.tags ?? [];
+    change({ tags: mine.includes(name) ? mine.filter((t) => t !== name) : [...mine, name] });
+  }
   function deleteSelected() {
     if (!selected) return;
-    setTasks((ts) => ts.filter((t) => t.id !== selected.id));
+    if (selected.list !== "Trash") change({ list: "Trash" });
+    else if (window.confirm("Delete this task for good?")) setTasks((ts) => ts.filter((t) => t.id !== selected.id));
+    else return;
     setSelectedId(null);
   }
   function toggleTask(id: string) {
@@ -78,7 +96,7 @@ export function TasksView() {
       id: editing ? editing.id : "tk-" + Date.now().toString(36),
       subject, due, priority, status: finalStatus, percent,
       completed: done ? (editing?.completed || Date.now()) : null,
-      notes, list: editing?.list || "Tasks",
+      notes, list: editing?.list || "Tasks", tags: editing?.tags,
     };
     setTasks((ts) => (editing ? ts.map((t) => (t.id === editing.id ? obj : t)) : [...ts, obj]));
     setSelectedId(obj.id);
@@ -90,7 +108,7 @@ export function TasksView() {
     <section className="appview" data-app="tasks">
       <aside className="sidebar">
         <div className="newmsg-wrap">
-          <button className="newmsg" onClick={() => openDialog(null)} title="Create a new task">New Task</button>
+          <button className="newmsg" disabled={!stored} onClick={() => openDialog(null)} title="Create a new task">New Task</button>
           <button className="newmsg__caret" title="New" aria-label="New item menu" aria-haspopup="true" onClick={() => setNewMenuOpen((v) => !v)}>▾</button>
         </div>
         <MiniCal
@@ -112,12 +130,16 @@ export function TasksView() {
           </div>
         </section>
         <section className="side-group">
-          <h2 className="side-group__title">Searches</h2>
-          <div className="folder-list" />
-        </section>
-        <section className="side-group">
           <h2 className="side-group__title">Tags</h2>
-          <div className="folder-list" />
+          <div className="folder-list">
+            {tags.map((t) => (
+              <button key={t} type="button" className="folder" aria-current={tag === t} onClick={() => setTag(tag === t ? "" : t)}>
+                <span className="folder__icon"><Icon name="tag" /></span>
+                <span className="folder__label">{t}</span>
+              </button>
+            ))}
+            {!tags.length && <div className="tasks-empty">Tag a task to see it here.</div>}
+          </div>
         </section>
       </aside>
 
@@ -125,21 +147,23 @@ export function TasksView() {
         <div className="toolbar" role="toolbar" aria-label="Task actions">
           <button className="tb-btn" title="Edit the selected item" disabled={!selected} onClick={editSelected}>Edit</button>
           <button className="tb-btn" title="Delete selected item(s)" disabled={!selected} onClick={deleteSelected}>Delete</button>
-          <button className="tb-btn tb-btn--icon" title="Move selected item(s)" aria-haspopup="true" disabled={!selected}><Icon name="move" /></button>
-          <button className="tb-btn tb-btn--icon" title="Tag selected item(s)" aria-haspopup="true" disabled={!selected}><Icon name="tag" /></button>
-          <button className="tb-btn tb-btn--icon" title="Print selected item(s)" disabled={!selected} onClick={() => { try { window.print(); } catch {} }}><Icon name="print" /></button>
+          <Menu className="tb-btn tb-btn--icon" title="Move selected item" disabled={!selected} label={<Icon name="move" />}
+            items={(["Tasks", "Trash"] as const).map((l) => ({ label: l, checked: selected?.list === l, onClick: () => change({ list: l }) }))} />
+          <Menu className="tb-btn tb-btn--icon" title="Tag selected item" disabled={!selected} label={<Icon name="tag" />}
+            items={tagItems(tags, selected?.tags ?? [], toggleTag)} />
+          <button className="tb-btn tb-btn--icon" title="Print selected item(s)" disabled={!selected} onClick={() => window.print()}><Icon name="print" /></button>
           <button className="tb-btn" title="Mark as Completed" disabled={!selected} onClick={() => selected && toggleTask(selected.id)}>
             {selected && isDone(selected) ? "Mark as Not Started" : "Mark as Completed"}
           </button>
           <span className="tb-spacer" />
-          <button className="tb-btn tb-btn--plain" title="Change view options" aria-haspopup="true">View<Icon name="chevronDown" /></button>
-          <button className="tb-btn tb-btn--icon" title="Previous page" aria-label="Previous page" disabled />
-          <button className="tb-btn tb-btn--icon" title="Next page" aria-label="Next page" disabled />
+          <Menu className="tb-btn tb-btn--plain" title="Change view options" label={<>View<Icon name="chevronDown" /></>}
+            items={([["date", "Sort by due date"], ["priority", "Sort by priority"], ["subject", "Sort by subject"]] as const)
+              .map(([key, label]) => ({ label, checked: sort === key, onClick: () => setSort(key) }))} />
         </div>
 
         <div className="tasks-body">
           <div className="tasks-list-pane">
-            <div className="tasks-header" role="row">Sorted by Date</div>
+            <div className="tasks-header" role="row">Sorted by {sort === "date" ? "Date" : sort === "priority" ? "Priority" : "Subject"}</div>
             <div className="tasks-scroll">
               {rows.length === 0 ? (
                 <>

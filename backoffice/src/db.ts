@@ -28,6 +28,7 @@ export async function migrate() {
       sent_at timestamptz
     );
     create table if not exists stop_list (email text primary key);
+    create table if not exists docs (key text primary key, value jsonb not null);
   `);
 }
 

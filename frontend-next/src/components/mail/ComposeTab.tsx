@@ -2,70 +2,53 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/lib/icons";
+import { call } from "@/lib/api";
+import type { Draft } from "@/lib/mail";
 
 type Account = { id: number; email: string };
 type Row = { recipient: string; status: string; error: string | null };
+type Batch = { batch: string; queued: number; skipped: string[] };
 
-const KEY = "send-password";
-
-async function call<T>(path: string, password: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method: body ? "POST" : "GET",
-    headers: { "x-send-password": password, "content-type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok || data === null) {
-    throw new Error(data?.error ?? "The back office is not answering. It may be waking up: try again in a minute.");
-  }
-  return data as T;
-}
-
-export function ComposeTab({ onClose }: { onClose: () => void }) {
-  const [password, setPassword] = useState("");
+export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: string) => void }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [batch, setBatch] = useState<{ batch: string; queued: number; skipped: string[] } | null>(null);
+  const [batch, setBatch] = useState<Batch | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-
-  async function unlock(value: string, silent = false) {
-    setError("");
-    setBusy(true);
-    try {
-      setAccounts(await call<Account[]>("/api/accounts", value));
-      setPassword(value);
-      try { localStorage.setItem(KEY, value); } catch {}
-    } catch (e) {
-      // The first try has no password; "Wrong password" then just means one is needed.
-      const message = (e as Error).message;
-      if (!silent || message !== "Wrong password.") setError(message);
-    }
-    setBusy(false);
-  }
+  const [from, setFrom] = useState(draft.accountId);
 
   useEffect(() => {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(KEY); } catch {}
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void unlock(saved ?? "", true);
+    call<Account[]>("/api/accounts").then(setAccounts).catch((e) => setError((e as Error).message));
   }, []);
 
   useEffect(() => {
     if (!batch) return;
-    const load = () => call<Row[]>(`/api/status?batch=${batch.batch}`, password).then(setRows).catch(() => {});
+    const load = () => call<Row[]>(`/api/status?batch=${batch.batch}`).then(setRows).catch(() => {});
     void load();
     const timer = setInterval(load, 4000);
     return () => clearInterval(timer);
-  }, [batch, password]);
+  }, [batch]);
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = Object.fromEntries(new FormData(e.currentTarget));
+  async function submit(form: HTMLFormElement, saveOnly: boolean) {
+    const fields = Object.fromEntries(new FormData(form)) as Record<string, string>;
     setError("");
     setBusy(true);
     try {
-      setBatch(await call("/api/send", password, form));
+      if (saveOnly || draft.direct) {
+        await call("/api/write", {
+          ...fields,
+          accountId: Number(from || accounts?.[0]?.id),
+          draft: saveOnly,
+          draftId: draft.draftId,
+          threadId: draft.threadId,
+          inReplyTo: draft.inReplyTo,
+          references: draft.references,
+          forwardOf: draft.forwardOf,
+        });
+        onClose(saveOnly ? "Draft saved." : "Message sent.");
+        return;
+      }
+      setBatch(await call<Batch>("/api/send", { ...fields, from }));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -75,30 +58,16 @@ export function ComposeTab({ onClose }: { onClose: () => void }) {
   return (
     <div className="compose-tab">
       <div className="compose-tab__header">
-        <h2>New Message</h2>
-        <button className="tb-btn tb-btn--plain" onClick={onClose} aria-label="Close">
+        <h2>{draft.title}</h2>
+        <button className="tb-btn tb-btn--plain" onClick={() => onClose()} aria-label="Close">
           <Icon name="close" />
         </button>
       </div>
       {error && <p role="alert" className="compose-tab__error">{error}</p>}
       {!accounts ? (
-        <form
-          className="compose-tab__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void unlock(String(new FormData(e.currentTarget).get("password")));
-          }}
-        >
-          <label className="compose-field">
-            Password
-            <input type="password" name="password" required />
-          </label>
-          <div className="compose-tab__actions">
-            <button type="submit" className="btn btn--primary" disabled={busy}>
-              {busy ? "Checking…" : "Continue"}
-            </button>
-          </div>
-        </form>
+        !error && <p>Loading your accounts…</p>
+      ) : !accounts.length ? (
+        <p>No Gmail account is connected. Add one in the back office first.</p>
       ) : batch ? (
         <div className="compose-tab__form" aria-live="polite">
           <p>
@@ -114,32 +83,42 @@ export function ComposeTab({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
           <div className="compose-tab__actions">
-            <button type="button" className="btn" onClick={onClose}>Done</button>
+            <button type="button" className="btn" onClick={() => onClose()}>Done</button>
           </div>
         </div>
       ) : (
-        <form className="compose-tab__form" onSubmit={submit}>
+        <form className="compose-tab__form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget, false); }}>
           <label className="compose-field">
             From
-            <select name="from">
-              <option value="">Any account (takes turns)</option>
+            <select value={from} onChange={(e) => setFrom(e.target.value)}>
+              {!draft.direct && <option value="">Any account (takes turns)</option>}
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.email}</option>)}
             </select>
           </label>
           <label className="compose-field">
             To
-            <textarea name="to" rows={2} required placeholder="One or more addresses. Each person gets a separate email." />
+            <textarea name="to" rows={2} required defaultValue={draft.to}
+              placeholder={draft.direct ? "Addresses, separated by commas" : "One or more addresses. Each person gets a separate email."} />
           </label>
+          {draft.direct && (
+            <label className="compose-field">
+              Cc
+              <input type="text" name="cc" defaultValue={draft.cc} />
+            </label>
+          )}
           <label className="compose-field">
             Subject
-            <input type="text" name="subject" required />
+            <input type="text" name="subject" required defaultValue={draft.subject} />
           </label>
-          <textarea className="compose-tab__body" name="body" rows={12} required aria-label="Message" />
+          <textarea className="compose-tab__body" name="body" rows={12} required defaultValue={draft.body} aria-label="Message" />
+          {draft.forwardOf && <p>The original attachments are included.</p>}
           <div className="compose-tab__actions">
             <button type="submit" className="btn btn--primary" disabled={busy}>
-              <Icon name="send" /> {busy ? "Sending…" : "Send"}
+              <Icon name="send" /> {busy ? "Working…" : "Send"}
             </button>
-            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn" disabled={busy}
+              onClick={(e) => void submit(e.currentTarget.form!, true)}>Save Draft</button>
+            <button type="button" className="btn" onClick={() => onClose()}>Cancel</button>
           </div>
         </form>
       )}
