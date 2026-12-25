@@ -70,7 +70,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, url:
   if (!get) {
     // A JSON content type cannot be sent cross-site without permission, so this also blocks forged requests.
     if (!String(req.headers["content-type"]).includes("application/json")) throw new BadRequest("Send JSON.");
-    data = JSON.parse(await readBody(req, 2_000_000));
+    data = JSON.parse(await readBody(req, 6_000_000));
   }
   const route = `${req.method} ${path}`;
 

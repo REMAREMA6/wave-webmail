@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { db, getSettings } from "./db.ts";
 import { decrypt } from "./crypto.ts";
-import { GoogleError, sendMail } from "./google.ts";
+import { GoogleError, MAX_FILES_BYTES, readFiles, sendMail } from "./google.ts";
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
 export class BadRequest extends Error {}
 
-export async function enqueue(input: { from?: unknown; to?: unknown; subject?: unknown; body?: unknown }) {
+export async function enqueue(input: { from?: unknown; to?: unknown; subject?: unknown; body?: unknown; files?: unknown }) {
   const all = [...new Set(String(input.to ?? "").split(/[\s,;]+/).map((s) => s.toLowerCase()).filter(Boolean))];
   const invalid = all.filter((e) => !EMAIL.test(e));
   if (!all.length) throw new BadRequest("Add at least one recipient.");
@@ -15,6 +15,8 @@ export async function enqueue(input: { from?: unknown; to?: unknown; subject?: u
   const subject = String(input.subject ?? "").trim();
   const body = String(input.body ?? "");
   if (!subject || !body.trim()) throw new BadRequest("Add a subject and a message.");
+  const files = readFiles(input.files);
+  if (files.reduce((n, f) => n + f.data.length, 0) > MAX_FILES_BYTES) throw new BadRequest("Attachments can be 3 MB at most.");
   const from = input.from ? Number(input.from) : null;
   const { rows: accounts } = await db.query(
     "select id from accounts where status = 'ok' and ($1::int is null or id = $1)", [from]);
@@ -24,6 +26,11 @@ export async function enqueue(input: { from?: unknown; to?: unknown; subject?: u
   const skipped = stopped.map((r) => r.email);
   const to = all.filter((e) => !skipped.includes(e));
   const batch = randomUUID();
+  // The files are kept once for the whole batch, not once per recipient.
+  if (files.length) {
+    await db.query("insert into batch_files (batch, files) values ($1, $2)",
+      [batch, JSON.stringify(files.map((f) => ({ ...f, data: f.data.toString("base64") })))]);
+  }
   // One email per recipient, so nobody sees anybody else's address.
   await db.query(
     `insert into messages (batch, account_id, pinned, recipient, subject, body)
@@ -62,9 +69,11 @@ export async function sendNext(): Promise<boolean> {
       return true;
     }
     const footer = s.footer ?? DEFAULT_FOOTER;
+    const saved = await db.query("select files from batch_files where batch = $1", [job.batch]);
     await sendMail(
       { clientId: s.client_id, clientSecret: decrypt(s.client_secret), refreshToken: decrypt(account.token) },
-      { from: account.email, to: job.recipient, subject: job.subject, body: footer ? `${job.body}\n\n${footer}` : job.body },
+      { from: account.email, to: job.recipient, subject: job.subject, body: footer ? `${job.body}\n\n${footer}` : job.body,
+        attachments: readFiles(saved.rows[0]?.files) },
     );
     await db.query("update messages set status = 'sent', sent_at = now() where id = $1", [job.id]);
   } catch (e) {

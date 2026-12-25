@@ -56,6 +56,19 @@ const header = (s: string) =>
 
 export type Attachment = { name: string; type: string; data: Buffer };
 
+export const MAX_FILES_BYTES = 3 * 1024 * 1024;
+
+/** Files picked on the front site arrive as base64 text. */
+export function readFiles(value: unknown): Attachment[] {
+  if (!Array.isArray(value)) return [];
+  const files = value.map((f: any) => ({
+    name: oneLine(String(f?.name ?? "")) || "file",
+    type: /^[\w.+-]+\/[\w.+-]+$/.test(String(f?.type)) ? String(f.type) : "application/octet-stream",
+    data: Buffer.from(String(f?.data ?? ""), "base64"),
+  }));
+  return files;
+}
+
 const base64 = (b: Buffer) => b.toString("base64").replace(/.{76}/g, "$&\r\n");
 
 export function buildMime(
@@ -94,13 +107,13 @@ export async function accessToken(clientId: string, clientSecret: string, refres
 
 export async function sendMail(
   creds: { clientId: string; clientSecret: string; refreshToken: string },
-  mail: { from: string; to: string; subject: string; body: string },
+  mail: { from: string; to: string; subject: string; body: string; attachments?: Attachment[] },
 ) {
   const token = await accessToken(creds.clientId, creds.clientSecret, creds.refreshToken);
   const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ raw: Buffer.from(buildMime(mail.from, mail.to, mail.subject, mail.body)).toString("base64url") }),
+    body: JSON.stringify({ raw: Buffer.from(buildMime(mail.from, mail.to, mail.subject, mail.body, { attachments: mail.attachments })).toString("base64url") }),
     signal: AbortSignal.timeout(30_000),
   });
   if (res.ok) return;

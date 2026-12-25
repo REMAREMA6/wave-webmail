@@ -6,7 +6,7 @@ import { sendNext } from "../src/queue.ts";
 import { drafts, mailbox, outbox } from "./fake-google.ts";
 
 test("sign in, connect an account, send, respect the stop list", async () => {
-  await db.query("drop table if exists messages, accounts, settings, stop_list, docs");
+  await db.query("drop table if exists messages, accounts, settings, stop_list, docs, batch_files");
   await migrate();
   const server = app().listen(0);
   const base = `http://localhost:${(server.address() as any).port}`;
@@ -43,6 +43,13 @@ test("sign in, connect an account, send, respect the stop list", async () => {
   assert.ok(!/^Bcc:/m.test(outbox[0]));
   const rows: any = await (await api(`/api/status?batch=${sent.batch}`, "front")).json();
   assert.deepEqual(rows.map((r: any) => r.status), ["sent", "sent"]);
+
+  // A picked file goes out with a queued message and with a direct one.
+  const files = [{ name: "blank.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4").toString("base64") }];
+  await api("/api/send", "front", { to: "c@example.com", subject: "File", body: "See file", files });
+  while (await sendNext());
+  assert.match(outbox[2], /filename="blank.pdf"/);
+  outbox.pop();
 
   // Reading the mailbox.
   const get = async (path: string) => (await api(path, "front")).json() as Promise<any>;
