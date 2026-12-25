@@ -1,0 +1,25 @@
+const out = {};
+await tab('Tasks'); await until(() => $('.tasks-header'));
+const mine = () => $$('.task-row').find((r) => /Buttontest/.test(r.textContent));
+const mini = () => $('.cal-mini__head span').textContent;
+let m = mini(); titled('Next month').click(); await sleep(300); out.miniNext = mini() !== m; titled('Previous month').click(); await sleep(300); out.miniPrevious = mini() === m;
+button('New Task').click(); await sleep(500); set($('#task-subj'), 'Buttontest task');
+out.create = (await save()) && !!mine();
+mine().click(); await sleep(300);
+titled('Edit the selected').click(); await sleep(500); set($('#task-notes'), 'edited note');
+out.edit = (await save()) && /edited note/.test($('.task-detail')?.textContent || '');
+button('View').click(); await sleep(300); item('Sort by subject').click(); await sleep(500); out.sortSubject = $('.tasks-header').textContent;
+titled('Tag selected').click(); await sleep(300); item('New tag…').click(); await sleep(800);
+out.tag = $$('.sidebar .folder').some((b) => /Test tag/.test(b.textContent));
+titled('Print selected').click(); out.print = seen.includes('print');
+$('.newmsg__caret').click(); await sleep(300); const n = item('New Task'); out.newMenu = !!n; n?.click(); await sleep(500); out.newMenuOpens = !!$('.modal'); if ($('.modal')) { button('Cancel', $('.modal')).click(); await sleep(300); }
+$$('.menu').length && $('.menu').parentElement.click(); await sleep(300);
+mine().click(); await sleep(300);
+button('Mark as Completed').click(); await sleep(500); out.complete = mine().className.includes('done');
+titled('Move selected').click(); await sleep(300); item('Trash').click(); await sleep(500);
+const openList = (label) => $$('.sidebar .folder').find((b) => b.textContent.trim() === label).click();
+out.moveToTrash = !mine(); openList('Trash'); await sleep(500); out.inTrash = !!mine();
+mine()?.click(); await sleep(300); titled('Delete selected').click(); await sleep(1500); out.deletedForGood = !mine();
+openList('Tasks');
+out.dialogs = seen;
+return out;

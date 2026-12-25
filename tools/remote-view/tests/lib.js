@@ -17,3 +17,11 @@ const set = (el, value) => {
 const meta = () => $('[data-role=meta]')?.textContent || '';
 const row = (subject) => $$('.msg-row').find((r) => r.querySelector('.s')?.textContent === subject);
 const folder = async (name) => { const el = $$('.sidebar .folder').find((b) => b.textContent.trim().startsWith(name)); el?.click(); await sleep(2500); return !!el; };
+const tab = async (name) => { $$('.apptab').find((b) => b.textContent.trim() === name).click(); await sleep(3000); };
+const item = (label) => $$('[role=menuitem], .menu__item').find((b) => b.textContent.trim() === label);
+const save = async () => { button('Save', $('.modal')).click(); await sleep(1500); return !$('.modal'); };
+const downloads = [];
+const anchorClick = HTMLAnchorElement.prototype.click;
+if (!window.__anchor) { window.__anchor = anchorClick; }
+HTMLAnchorElement.prototype.click = function () { if (this.download) downloads.push({ name: this.download, href: this.href }); else window.__anchor.call(this); };
+window.prompt = () => 'Test tag';
