@@ -4,7 +4,7 @@ await folder('Inbox');
 const test = await until(() => $$('.msg-row').find((r) => r.querySelector('.s')?.textContent.startsWith('Button test ')));
 if (!test) return { error: 'no test message in Inbox' };
 const subject = test.querySelector('.s').textContent;
-const pick = async () => { const r = await until(() => row(subject)); if (!r) return false; r.click(); return !!(await until(() => titled('Reply to the sender') && !titled('Reply to the sender').disabled)); };
+const pick = async () => { const r = await until(() => row(subject)); if (!r) return false; r.click(); await sleep(800); return !!(await until(() => titled('Reply to the sender') && !titled('Reply to the sender').disabled)); };
 for (const [name, start] of [['reply', 'Reply to the sender'], ['replyAll', 'Reply to all'], ['forward', 'Forward the selected']]) {
   if (!(await pick())) { out[name] = 'could not select'; continue; }
   titled(start).click();
