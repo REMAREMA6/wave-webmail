@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail control</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+  p { margin: 8px; font-size: 14px; }
+  #screen { width: 100%; display: block; }
+  #bar { position: sticky; bottom: 0; background: #111; padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  #text { flex: 1 1 100%; font-size: 18px; padding: 10px; border-radius: 8px; border: 0; }
+  button { flex: 1 1 28%; font-size: 16px; padding: 12px 6px; border-radius: 8px; border: 0; background: #2d6a4f; color: #fff; }
+</style>
+<p>Tap the picture to click. To type: tap the box on the picture, paste below, press Send text.</p>
+<img id="screen" alt="screen">
+<div id="bar">
+  <input id="text" type="password" placeholder="Paste or type here" autocomplete="off">
+  <button id="send">Send text</button>
+  <button id="eye">Show</button>
+  <button data-key="Enter">Enter</button>
+  <button data-key="Tab">Tab</button>
+  <button data-key="Delete">Delete</button>
+  <button data-do="clear">Clear box</button>
+  <button data-scroll="-500">Scroll up</button>
+  <button data-scroll="500">Scroll down</button>
+  <button data-do="reload">Reload site</button>
+</div>
+<script>
+  const screen_ = document.getElementById('screen'), text = document.getElementById('text');
+  let busy = false;
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await fetch('shot');
+      if (r.ok) { const old = screen_.src; screen_.src = URL.createObjectURL(await r.blob()); if (old) URL.revokeObjectURL(old); }
+    } catch {}
+    busy = false;
+  }
+  async function post(route, body) {
+    await fetch(route, { method: 'POST', body: JSON.stringify(body || {}) });
+    setTimeout(refresh, 400);
+  }
+  screen_.onclick = (e) => {
+    const box = screen_.getBoundingClientRect();
+    post('click', { x: (e.clientX - box.left) * screen_.naturalWidth / box.width, y: (e.clientY - box.top) * screen_.naturalHeight / box.height });
+  };
+  document.getElementById('send').onclick = () => { const value = text.value; text.value = ''; post('type', { text: value }); };
+  document.getElementById('eye').onclick = (e) => { text.type = text.type === 'password' ? 'text' : 'password'; e.target.textContent = text.type === 'password' ? 'Show' : 'Hide'; };
+  document.querySelectorAll('[data-key]').forEach((b) => (b.onclick = () => post('key', { name: b.dataset.key })));
+  document.querySelectorAll('[data-scroll]').forEach((b) => (b.onclick = () => post('scroll', { dy: Number(b.dataset.scroll) })));
+  document.querySelectorAll('[data-do]').forEach((b) => (b.onclick = () => post(b.dataset.do)));
+  setInterval(refresh, 2000);
+  refresh();
+</script>
