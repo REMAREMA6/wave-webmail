@@ -1,0 +1,27 @@
+// Send one message between the two connected accounts, then search for it.
+const out = {};
+button('New Message').click();
+const from = await until(() => $('.compose-tab select'));
+const accounts = [...from.options].filter((o) => o.value).map((o) => ({ id: o.value, email: o.textContent }));
+out.accounts = accounts.length;
+const subject = 'Button test ' + new Date().toISOString().slice(11, 19);
+set(from, accounts[0].id);
+set($('.compose-tab [name=to]'), accounts[1].email);
+set($('.compose-tab [name=subject]'), subject);
+set($('.compose-tab [name=body]'), 'Testing the buttons.');
+out.attachControl = !!$('.compose-tab input[type=file]');
+$('.compose-tab button[type=submit]').click();
+out.sent = !!(await until(() => /1 of 1 sent/.test($('.compose-tab')?.textContent || ''), 60000));
+if (!out.sent) out.screen = $('.compose-tab')?.textContent.slice(0, 200);
+button('Done')?.click();
+await sleep(8000);
+set($('input[name=q]'), subject);
+$('form.searchbar').requestSubmit();
+out.searchHeading = !!(await until(() => /Results for/.test($('.list-pane')?.textContent || '')));
+out.searchFound = !!(await until(() => $$('.msg-row').length));
+out.matches = $$('.msg-row').length;
+button('Clear')?.click();
+out.cleared = !!(await until(() => !/Results for/.test($('.list-pane')?.textContent || '')));
+out.subject = subject;
+out.dialogs = seen;
+return out;
