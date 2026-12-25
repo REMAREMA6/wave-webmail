@@ -190,7 +190,16 @@ const CHANGES: Record<string, { add?: string[]; remove?: string[] }> = {
 export async function act(accountId: number, id: string, action: string, tag?: string) {
   const a = await account(accountId);
   const path = `messages/${encodeURIComponent(id)}`;
-  if (action === "trash" || action === "untrash") return void await gmail(a, `${path}/${action}`, "POST");
+  if (action === "trash") return void await gmail(a, `${path}/trash`, "POST");
+  if (action === "untrash") {
+    // Gmail leaves a restored message in the archive, so put received mail back in the Inbox.
+    const restored = await gmail(a, `${path}/untrash`, "POST");
+    const labels: string[] = restored.labelIds ?? [];
+    if (!labels.includes("SENT") && !labels.includes("DRAFT")) {
+      await gmail(a, `${path}/modify`, "POST", { addLabelIds: ["INBOX"], removeLabelIds: [] });
+    }
+    return;
+  }
   let change = CHANGES[action];
   if ((action === "tag" || action === "untag") && tag) {
     const ids = [await labelId(a, tag)];
