@@ -1,0 +1,13 @@
+{
+  "name": "wave-backoffice",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./test/fake-google.ts --test test/flow.test.ts"
+  },
+  "dependencies": { "pg": "^8.13.0" },
+  "devDependencies": { "@types/node": "^22", "@types/pg": "^8", "typescript": "^5.8" }
+}

@@ -1,6 +1,4 @@
-// Ported from js/tasks.js. No tasks were ever captured upstream
-// (data/prefs.js "tasks": []), so the list starts empty; tasks created here
-// live only in this session, matching the reference's in-memory behavior.
+// Task types and helpers.
 
 export const STATUSES = ["Not Started", "In Progress", "Waiting on someone else", "Deferred", "Completed"] as const;
 export const PRIORITIES = ["High", "Normal", "Low"] as const;
@@ -17,6 +15,7 @@ export type Task = {
   completed: number | null;
   notes: string;
   list: "Tasks" | "Trash";
+  tags?: string[];
 };
 
 export function pad2(n: number) { return (n < 10 ? "0" : "") + n; }
