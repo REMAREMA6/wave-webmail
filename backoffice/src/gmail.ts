@@ -64,7 +64,15 @@ const FOLDERS: Record<string, { label?: string; q?: string }> = {
 const head = (m: any, name: string): string =>
   m.payload?.headers?.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value ?? "";
 
-function summary(a: Account, m: any) {
+// Gmail hands snippets back HTML-escaped, often padded with invisible characters that newsletters add.
+const tidy = (s: string) =>
+  s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, e: string) => {
+    if (e[0] !== "#") return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " } as Record<string, string>)[e.toLowerCase()];
+    const code = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  }).replace(/[\u00ad\u034f\u200b-\u200f\u2007\u2060\ufeff]/g, "").replace(/\s+/g, " ").trim();
+
+function summary(a: Account, m: any, attached: Set<string>) {
   const labels: string[] = m.labelIds ?? [];
   return {
     id: m.id as string,
@@ -74,12 +82,12 @@ function summary(a: Account, m: any) {
     from: head(m, "From"),
     to: head(m, "To"),
     subject: head(m, "Subject") || "(no subject)",
-    snippet: String(m.snippet ?? ""),
+    snippet: tidy(String(m.snippet ?? "")),
     date: Number(m.internalDate),
     size: Number(m.sizeEstimate ?? 0),
     unread: labels.includes("UNREAD"),
     flagged: labels.includes("STARRED"),
-    attachment: /multipart\/mixed/i.test(head(m, "Content-Type")),
+    attachment: attached.has(m.id),
     labels,
   };
 }
@@ -102,12 +110,17 @@ export async function list(opts: { folder: string; accountId?: number; q?: strin
       if (q) params.set("q", q);
       if (opts.folder === "junk" || opts.folder === "trash") params.set("includeSpamTrash", "true");
       const found: any[] = (await gmail(a, `messages?${params}`)).messages ?? [];
-      const wanted = "metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Content-Type";
+      // Ask Gmail which of these have attachments, so the paperclip matches the "With attachments" search.
+      const withFiles = new URLSearchParams(params);
+      withFiles.set("q", [q, "has:attachment"].filter(Boolean).join(" "));
+      const attached = new Set<string>(
+        found.length ? ((await gmail(a, `messages?${withFiles}`)).messages ?? []).map((m: any) => m.id) : []);
+      const wanted = "metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject";
       const out = [];
       // A few at a time, to stay inside Gmail's per-second quota.
       for (let i = 0; i < found.length; i += 8) {
         out.push(...await Promise.all(found.slice(i, i + 8).map(async (m) =>
-          summary(a, await gmail(a, `messages/${m.id}?format=metadata&${wanted}`)))));
+          summary(a, await gmail(a, `messages/${m.id}?format=metadata&${wanted}`), attached))));
       }
       return out;
     } catch (e) {
@@ -140,7 +153,7 @@ export async function read(accountId: number, id: string) {
   })(m.payload);
   const all: any[] = (await gmail(a, "labels")).labels;
   return {
-    ...summary(a, m),
+    ...summary(a, m, new Set()),
     tags: all.filter((l) => l.type === "user" && (m.labelIds ?? []).includes(l.id)).map((l) => l.name as string),
     cc: head(m, "Cc"),
     replyTo: head(m, "Reply-To"),
