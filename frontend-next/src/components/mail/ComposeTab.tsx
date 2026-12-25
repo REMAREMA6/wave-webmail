@@ -9,6 +9,16 @@ type Account = { id: number; email: string };
 type Row = { recipient: string; status: string; error: string | null };
 type Batch = { batch: string; queued: number; skipped: string[] };
 
+const MAX_BYTES = 3 * 1024 * 1024;
+
+const encode = (file: File) =>
+  new Promise<{ name: string; type: string; data: string }>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ name: file.name, type: file.type, data: String(reader.result).split(",")[1] ?? "" });
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+
 export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: string) => void }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [error, setError] = useState("");
@@ -16,6 +26,7 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
   const [batch, setBatch] = useState<Batch | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [from, setFrom] = useState(draft.accountId);
+  const [picked, setPicked] = useState<File[]>([]);
 
   useEffect(() => {
     call<Account[]>("/api/accounts").then(setAccounts).catch((e) => setError((e as Error).message));
@@ -32,11 +43,14 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
   async function submit(form: HTMLFormElement, saveOnly: boolean) {
     const fields = Object.fromEntries(new FormData(form)) as Record<string, string>;
     setError("");
+    if (picked.reduce((n, f) => n + f.size, 0) > MAX_BYTES) return setError("Attachments can be 3 MB at most.");
     setBusy(true);
     try {
+      const files = await Promise.all(picked.map(encode));
       if (saveOnly || draft.direct) {
         await call("/api/write", {
           ...fields,
+          files,
           accountId: Number(from || accounts?.[0]?.id),
           draft: saveOnly,
           draftId: draft.draftId,
@@ -48,7 +62,7 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
         onClose(saveOnly ? "Draft saved." : "Message sent.");
         return;
       }
-      setBatch(await call<Batch>("/api/send", { ...fields, from }));
+      setBatch(await call<Batch>("/api/send", { ...fields, from, files }));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -111,6 +125,24 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
             <input type="text" name="subject" required defaultValue={draft.subject} />
           </label>
           <textarea className="compose-tab__body" name="body" rows={12} required defaultValue={draft.body} aria-label="Message" />
+          <label className="compose-field">
+            Attach files
+            <input type="file" multiple onChange={(e) => {
+              const added = [...(e.target.files ?? [])];
+              setPicked((list) => [...list, ...added]);
+              e.target.value = "";
+            }} />
+          </label>
+          {picked.length > 0 && (
+            <div className="compose-field">
+              {picked.map((f, i) => (
+                <span key={i} className="compose-chip">
+                  {f.name} ({Math.round(f.size / 1024) || 1} KB)
+                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setPicked((list) => list.filter((_, n) => n !== i))}>×</button>
+                </span>
+              ))}
+            </div>
+          )}
           {draft.forwardOf && <p>The original attachments are included.</p>}
           <div className="compose-tab__actions">
             <button type="submit" className="btn btn--primary" disabled={busy}>

@@ -1,6 +1,6 @@
 import { db, getSettings } from "./db.ts";
 import { decrypt } from "./crypto.ts";
-import { accessToken, buildMime, GoogleError, type Attachment } from "./google.ts";
+import { accessToken, buildMime, readFiles, GoogleError, type Attachment } from "./google.ts";
 
 export class NotFound extends Error {}
 type Account = { id: number; email: string; token: string };
@@ -244,6 +244,8 @@ export type Outgoing = {
   /** Attachments carried over from the message being forwarded. */
   forwardOf?: string;
   draftId?: string; draft?: boolean;
+  /** Files picked on the front site. */
+  files?: unknown;
 };
 
 /** Sends one message now (replies, forwards), or saves it as a draft. */
@@ -256,6 +258,8 @@ export async function write(mail: Outgoing) {
       attachments.push({ name: f.name, type: f.type, data: await attachment(a.id, mail.forwardOf, f.id) });
     }
   }
+  attachments.push(...readFiles(mail.files));
+  if (attachments.reduce((n, f) => n + f.data.length, 0) > 25 * 1024 * 1024) throw new Error("The attachments are too large.");
   const raw = Buffer.from(buildMime(a.email, mail.to, mail.subject, mail.body, {
     cc: mail.cc, inReplyTo: mail.inReplyTo, references: mail.references, attachments,
   })).toString("base64url");
