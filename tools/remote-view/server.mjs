@@ -13,6 +13,12 @@ const keyFile = path.join(dir, 'key');
 if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(18).toString('base64url'), { mode: 0o600 });
 const KEY = fs.readFileSync(keyFile, 'utf8').trim();
 fs.mkdirSync(path.join(dir, 'profile'), { recursive: true });
+fs.writeFileSync(path.join(dir, 'profile', 'user.js'), [
+  'user_pref("browser.aboutwelcome.enabled", false);',
+  'user_pref("browser.startup.page", 0);',
+  'user_pref("signon.rememberSignons", false);',
+  '',
+].join('\n'));
 const firefox = spawn(FIREFOX, ['--headless', '--no-remote', '--profile', path.join(dir, 'profile'), '--remote-debugging-port', '9333'], { stdio: 'ignore' });
 process.on('SIGTERM', () => { firefox.kill(); process.exit(0); });
 
@@ -40,7 +46,8 @@ async function connect() {
     message.type === 'error' ? call.fail(new Error(message.message)) : call.ok(message.result);
   };
   await send('session.new', { capabilities: {} });
-  context = (await send('browsingContext.getTree', {})).contexts[0].context;
+  // Use a fresh tab: a new profile's first tab can be an internal page that refuses automation.
+  context = (await send('browsingContext.create', { type: 'tab' })).context;
   await send('browsingContext.setViewport', { context, viewport: { width: 1040, height: 900 } });
   await send('browsingContext.navigate', { context, url: SITE, wait: 'complete' });
 }
