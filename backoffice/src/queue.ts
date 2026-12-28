@@ -5,6 +5,9 @@ import { fromHeader, GoogleError, MAX_FILES_BYTES, readFiles, sendMail } from ".
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
+/** Default daily cap per account, kept safely under Gmail's own ~500/day limit so we stop ourselves first. */
+const DEFAULT_DAILY_CAP = 490;
+
 export class BadRequest extends Error {}
 
 export async function enqueue(
@@ -51,7 +54,10 @@ export async function enqueue(
 /** Sends at most one queued message. Returns false when there was nothing to do. */
 export async function sendNext(): Promise<boolean> {
   const s = await getSettings();
-  // Least-recently-used working account takes the next unpinned message.
+  const dailyCap = Number(s.daily_cap ?? DEFAULT_DAILY_CAP);
+  // Least-recently-used working account, still under its own daily cap, takes the next unpinned message.
+  // The cap stops us before Gmail does: an account that's sent `dailyCap` in the last 24h sits out
+  // until that window rolls past, so we never actually hit Gmail's own throttle.
   const { rows: [job] } = await db.query(`
     update messages m set status = 'sending', account_id = pick.account
     from (
@@ -60,13 +66,19 @@ export async function sendNext(): Promise<boolean> {
       join accounts a on a.status = 'ok'
         and (a.resting_until is null or a.resting_until < now())
         and (not q.pinned or a.id = q.account_id)
+        and (
+          select count(*) from messages s2
+          where s2.account_id = a.id and s2.status = 'sent' and s2.sent_at > now() - interval '24 hours'
+        ) < $1
       where q.status = 'queued'
       order by q.id,
         (select max(sent_at) from messages x where x.account_id = a.id) nulls first, a.id
       limit 1
     ) pick
     where m.id = pick.id and m.status = 'queued'
-    returning m.*`);
+    returning m.*`,
+    [dailyCap],
+  );
   if (!job) return false;
 
   const { rows: [account] } = await db.query("select * from accounts where id = $1", [job.account_id]);
