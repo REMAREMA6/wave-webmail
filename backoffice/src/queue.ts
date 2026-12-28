@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { db, getSettings } from "./db.ts";
 import { decrypt } from "./crypto.ts";
-import { GoogleError, MAX_FILES_BYTES, readFiles, sendMail } from "./google.ts";
+import { fromHeader, GoogleError, MAX_FILES_BYTES, readFiles, sendMail } from "./google.ts";
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
 export class BadRequest extends Error {}
 
-export async function enqueue(input: { from?: unknown; to?: unknown; subject?: unknown; body?: unknown; files?: unknown }) {
+export async function enqueue(
+  input: { from?: unknown; to?: unknown; subject?: unknown; body?: unknown; name?: unknown; files?: unknown },
+) {
+  const name = String(input.name ?? "").trim() || null;
   const all = [...new Set(String(input.to ?? "").split(/[\s,;]+/).map((s) => s.toLowerCase()).filter(Boolean))];
   const invalid = all.filter((e) => !EMAIL.test(e));
   if (!all.length) throw new BadRequest("Add at least one recipient.");
@@ -33,9 +36,9 @@ export async function enqueue(input: { from?: unknown; to?: unknown; subject?: u
   }
   // One email per recipient, so nobody sees anybody else's address.
   await db.query(
-    `insert into messages (batch, account_id, pinned, recipient, subject, body)
-     select $1, $2, $3, r, $4, $5 from unnest($6::text[]) as r`,
-    [batch, from, from !== null, subject, body, to],
+    `insert into messages (batch, account_id, pinned, recipient, subject, body, name)
+     select $1, $2, $3, r, $4, $5, $7 from unnest($6::text[]) as r`,
+    [batch, from, from !== null, subject, body, to, name],
   );
   return { batch, queued: to.length, skipped };
 }
@@ -72,8 +75,8 @@ export async function sendNext(): Promise<boolean> {
     const saved = await db.query("select files from batch_files where batch = $1", [job.batch]);
     await sendMail(
       { clientId: s.client_id, clientSecret: decrypt(s.client_secret), refreshToken: decrypt(account.token) },
-      { from: account.email, to: job.recipient, subject: job.subject, body: footer ? `${job.body}\n\n${footer}` : job.body,
-        attachments: readFiles(saved.rows[0]?.files) },
+      { from: job.name ? fromHeader(job.name, account.email) : account.email, to: job.recipient, subject: job.subject,
+        body: footer ? `${job.body}\n\n${footer}` : job.body, attachments: readFiles(saved.rows[0]?.files) },
     );
     await db.query("update messages set status = 'sent', sent_at = now() where id = $1", [job.id]);
   } catch (e) {
