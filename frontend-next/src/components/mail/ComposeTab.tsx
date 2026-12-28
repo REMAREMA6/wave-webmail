@@ -1,15 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/lib/icons";
-import { call } from "@/lib/api";
+import { call, useDoc } from "@/lib/api";
 import type { Draft } from "@/lib/mail";
 
 type Account = { id: number; email: string };
 type Row = { recipient: string; status: string; error: string | null };
 type Batch = { batch: string; queued: number; skipped: string[] };
+type Template = {
+  id: string;
+  label: string;
+  name: string;
+  replyToName: string;
+  replyToEmail: string;
+  subject: string;
+  body: string;
+};
 
 const MAX_BYTES = 3 * 1024 * 1024;
+// Only the sender/Reply-To details persist automatically between New Message sends — not the
+// recipients, subject or body, which are specific to one message. "Clear" wipes this too.
+const LAST_SENDER_KEY = "lf-compose-last-sender";
+
+type Field = (n: string) => HTMLInputElement | HTMLTextAreaElement | null;
+const fieldOf = (form: HTMLFormElement): Field => (n) =>
+  form.elements.namedItem(n) as HTMLInputElement | HTMLTextAreaElement | null;
 
 const encode = (file: File) =>
   new Promise<{ name: string; type: string; data: string }>((resolve, reject) => {
@@ -29,10 +45,85 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
   // A brand-new message always takes turns across whichever accounts are connected.
   const from = draft.direct ? draft.accountId : "";
   const [picked, setPicked] = useState<File[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
+  const restoredSender = useRef(false);
+  // Templates (New Message only) save everything but the recipients, so each send still gets fresh addresses.
+  const [templates, saveTemplates] = useDoc<Template[]>("templates", () => []);
 
   useEffect(() => {
     call<Account[]>("/api/accounts").then(setAccounts).catch((e) => setError((e as Error).message));
   }, []);
+
+  // Restore the last-used sender Name / Reply-To once the form is on screen, so they don't
+  // have to be retyped for every New Message. Reply/forward/edit-draft are left untouched.
+  useEffect(() => {
+    if (draft.direct || restoredSender.current || !accounts?.length || !formRef.current) return;
+    restoredSender.current = true;
+    try {
+      const saved = localStorage.getItem(LAST_SENDER_KEY);
+      if (!saved) return;
+      const { name, replyToName, replyToEmail } = JSON.parse(saved) as Record<string, string>;
+      const field = fieldOf(formRef.current);
+      if (name) (field("name") as HTMLInputElement).value = name;
+      if (replyToName) (field("replyToName") as HTMLInputElement).value = replyToName;
+      if (replyToEmail) (field("replyToEmail") as HTMLInputElement).value = replyToEmail;
+    } catch {
+      // Private browsing or a corrupted value: just start blank.
+    }
+  }, [draft.direct, accounts]);
+
+  function persistSender(form: HTMLFormElement) {
+    if (draft.direct) return;
+    const field = fieldOf(form);
+    try {
+      localStorage.setItem(LAST_SENDER_KEY, JSON.stringify({
+        name: field("name")?.value ?? "",
+        replyToName: field("replyToName")?.value ?? "",
+        replyToEmail: field("replyToEmail")?.value ?? "",
+      }));
+    } catch {
+      // Not critical: worst case it has to be retyped next time.
+    }
+  }
+
+  function clearForm(form: HTMLFormElement) {
+    for (const n of ["name", "replyToName", "replyToEmail", "to", "cc", "subject", "body"]) {
+      const el = fieldOf(form)(n);
+      if (el) el.value = "";
+    }
+    setPicked([]);
+    try { localStorage.removeItem(LAST_SENDER_KEY); } catch { /* ignore */ }
+  }
+
+  function applyTemplate(form: HTMLFormElement, t: Template) {
+    const field = fieldOf(form);
+    (field("name") as HTMLInputElement).value = t.name;
+    (field("replyToName") as HTMLInputElement).value = t.replyToName;
+    (field("replyToEmail") as HTMLInputElement).value = t.replyToEmail;
+    (field("subject") as HTMLInputElement).value = t.subject;
+    (field("body") as HTMLTextAreaElement).value = t.body;
+    persistSender(form);
+  }
+
+  function saveTemplate(form: HTMLFormElement) {
+    const field = fieldOf(form);
+    const subject = field("subject")?.value.trim() ?? "";
+    const body = field("body")?.value.trim() ?? "";
+    if (!subject || !body) return setError("Add a subject and a body before saving a template.");
+    const label = window.prompt("Name this template:")?.trim();
+    if (!label) return;
+    const t: Template = {
+      id: crypto.randomUUID(),
+      label,
+      name: field("name")?.value ?? "",
+      replyToName: field("replyToName")?.value ?? "",
+      replyToEmail: field("replyToEmail")?.value ?? "",
+      subject,
+      body,
+    };
+    saveTemplates((list) => [...(list ?? []), t]);
+    setError("");
+  }
 
   useEffect(() => {
     if (!batch) return;
@@ -103,7 +194,30 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
           </div>
         </div>
       ) : (
-        <form className="compose-tab__form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget, false); }}>
+        <form className="compose-tab__form" ref={formRef}
+          onChange={(e) => persistSender(e.currentTarget)}
+          onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget, false); }}>
+          {!draft.direct && (
+            <div className="compose-field-row">
+              <label className="compose-field">
+                Template
+                <select defaultValue="" onChange={(e) => {
+                  const id = e.currentTarget.value;
+                  const form = e.currentTarget.form!;
+                  e.currentTarget.value = "";
+                  const t = (templates ?? []).find((x) => x.id === id);
+                  if (t) applyTemplate(form, t);
+                }}>
+                  <option value="">— choose a template —</option>
+                  {(templates ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>{t.label}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="btn" onClick={(e) => clearForm(e.currentTarget.form!)}>Clear</button>
+              <button type="button" className="btn" onClick={(e) => saveTemplate(e.currentTarget.form!)}>Save as Template</button>
+            </div>
+          )}
           <div className="compose-field-row">
             <label className="compose-field">
               Name (shown with the from address; leave blank for just the email)

@@ -52,7 +52,7 @@ export function saveFile(name: string, blob: Blob) {
 const queue = new Map<string, Promise<unknown>>();
 
 /** A list or settings object kept in the database. `seed` is used until it is first saved. */
-export function useDoc<T>(key: "contacts" | "events" | "tasks" | "prefs", seed: () => T | Promise<T>) {
+export function useDoc<T>(key: "contacts" | "events" | "tasks" | "prefs" | "templates", seed: () => T | Promise<T>) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState("");
   const current = useRef<T | null>(null);
