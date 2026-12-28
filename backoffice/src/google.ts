@@ -58,6 +58,14 @@ export type Attachment = { name: string; type: string; data: Buffer };
 
 export const MAX_FILES_BYTES = 3 * 1024 * 1024;
 
+/** Builds a "From" header: just the email with no name, or "Name" <email> when one is given. */
+export function fromHeader(name: string, email: string): string {
+  const n = oneLine(name).replace(/"/g, "").trim();
+  if (!n) return email;
+  const encoded = header(n);
+  return encoded === n ? `"${n}" <${email}>` : `${encoded} <${email}>`;
+}
+
 /** Files picked on the front site arrive as base64 text. */
 export function readFiles(value: unknown): Attachment[] {
   if (!Array.isArray(value)) return [];
