@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Wave Webmail",
-  description: "Wave Webmail — rebuilt on Next.js, React, TypeScript and Tailwind",
+  title: "Larkfield Mail",
+  description: "Write and send email",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

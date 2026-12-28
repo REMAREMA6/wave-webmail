@@ -1,8 +1,4 @@
-// Date/formatting helpers ported from the reference's js/calendar.js so the
-// behavior (week math, labels, grid math) matches exactly. No event data was
-// ever captured upstream (data/prefs.js "calendar": []), so S.events always
-// starts empty — appointments created here live only in this session, same
-// as the reference (MailStore.prefs.calendar, never persisted server-side).
+// Date and formatting helpers for the calendar.
 
 export const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const MONTHS = [
@@ -22,6 +18,7 @@ export type CalEvent = {
   loc: string;
   notes: string;
   allDay: boolean;
+  tags?: string[];
 };
 
 export function pad2(n: number) { return (n < 10 ? "0" : "") + n; }

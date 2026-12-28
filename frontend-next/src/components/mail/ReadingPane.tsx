@@ -1,29 +1,41 @@
 "use client";
 
-import { MessageRow } from "@/lib/mockData";
+import { download } from "@/lib/api";
+import { Icon } from "@/lib/icons";
+import type { FullMessage } from "@/lib/mail";
 
-export function ReadingPane({ message }: { message: MessageRow | null }) {
+export function ReadingPane({ message, status }: { message: FullMessage | null; status: string }) {
   if (!message) {
     return (
       <div className="reading-pane">
-        <div className="reading-pane__empty">Select a message to read it.</div>
+        <div className="reading-pane__empty">{status || "Select a message to read it."}</div>
       </div>
     );
   }
   return (
     <div className="reading-pane">
-      <div className="msg-window">
+      <div className="msg-window" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
         <div className="msg-header">
           <div>
             <div><strong>{message.subject}</strong></div>
-            <div>
-              {message.fromName} &lt;{message.fromEmail}&gt;
-            </div>
+            <div>From: {message.from}</div>
+            <div>To: {message.to}</div>
+            {message.cc && <div>Cc: {message.cc}</div>}
+            <div suppressHydrationWarning>{new Date(message.date).toLocaleString()}</div>
+            {message.attachments.map((f) => (
+              <button
+                key={f.id} type="button" className="btn btn--small msg-file" title="Download"
+                onClick={() =>
+                  download(`/api/attachment?account=${message.accountId}&id=${message.id}&attachment=${encodeURIComponent(f.id)}`, f.name)
+                    .catch((e) => window.alert((e as Error).message))}
+              >
+                <Icon name="paperclip" /> {f.name} ({Math.round(f.size / 1024) || 1} KB)
+              </button>
+            ))}
           </div>
         </div>
         <div className="msgview__scroll">
-          <p>{message.fragment}</p>
-          <p>Full message bodies will render here once the mail backend is connected.</p>
+          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message.body}</p>
         </div>
       </div>
     </div>
