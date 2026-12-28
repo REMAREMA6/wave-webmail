@@ -25,7 +25,9 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
   const [busy, setBusy] = useState(false);
   const [batch, setBatch] = useState<Batch | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-  const [from, setFrom] = useState(draft.accountId);
+  // Reply/forward/edit-draft keep the account the message already belongs to.
+  // A brand-new message always takes turns across whichever accounts are connected.
+  const from = draft.direct ? draft.accountId : "";
   const [picked, setPicked] = useState<File[]>([]);
 
   useEffect(() => {
@@ -102,17 +104,20 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
         </div>
       ) : (
         <form className="compose-tab__form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget, false); }}>
-          <label className="compose-field">
-            From
-            <select value={from} onChange={(e) => setFrom(e.target.value)}>
-              {!draft.direct && <option value="">Any account (takes turns)</option>}
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.email}</option>)}
-            </select>
-          </label>
-          <label className="compose-field">
-            Name (shown with the from address; leave blank for just the email)
-            <input type="text" name="name" defaultValue={draft.name} placeholder="e.g. Daniel Reed" />
-          </label>
+          <div className="compose-field-row">
+            <label className="compose-field">
+              Name (shown with the from address; leave blank for just the email)
+              <input type="text" name="name" defaultValue={draft.name} placeholder="e.g. Daniel Reed" />
+            </label>
+            <label className="compose-field">
+              Reply-To name (leave blank for just the address)
+              <input type="text" name="replyToName" placeholder="e.g. Daniel Reed" />
+            </label>
+            <label className="compose-field">
+              Reply-To address (leave blank to use the sending account)
+              <input type="email" name="replyToEmail" placeholder="e.g. daniel@gmail.com" />
+            </label>
+          </div>
           <label className="compose-field">
             To
             <textarea name="to" rows={2} required defaultValue={draft.to}
