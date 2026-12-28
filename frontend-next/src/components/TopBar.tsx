@@ -1,11 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/lib/icons";
 import { CATALOG } from "@/lib/catalog";
 import { call, setPassword } from "@/lib/api";
 import { Menu } from "./common/Menu";
 import { Modal } from "./common/Modal";
+
+const SERVER_COOKIE = "backend-server";
+
+function getServer(): "1" | "2" {
+  if (typeof document === "undefined") return "1";
+  const match = document.cookie.match(/(?:^|;\s*)backend-server=([^;]*)/);
+  return match?.[1] === "2" ? "2" : "1";
+}
+
+function setServer(value: "1" | "2") {
+  document.cookie = `${SERVER_COOKIE}=${value}; path=/; max-age=31536000; SameSite=Lax`;
+  window.location.reload();
+}
 
 export function TopBar({
   onHome, onSearch, onSignOut,
@@ -17,6 +30,9 @@ export function TopBar({
   const [dialog, setDialog] = useState<"password" | "help" | null>(null);
   const [where, setWhere] = useState<"mail" | "contacts">("mail");
   const [error, setError] = useState("");
+  const [server, setServerState] = useState<"1" | "2">("1");
+
+  useEffect(() => { setServerState(getServer()); }, []);
 
   async function changePassword(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -38,6 +54,14 @@ export function TopBar({
       <nav className="toplinks" aria-label="Account links">
         <button type="button" onClick={() => { setError(""); setDialog("password"); }}>Change Password</button>
         <button type="button" onClick={() => setDialog("help")}>Help</button>
+        <Menu
+          title="Switch mail server"
+          label={<span aria-hidden="true">&middot;{server}</span>}
+          items={[
+            { label: "Server 1", checked: server === "1", onClick: () => setServer("1") },
+            { label: "Server 2", checked: server === "2", onClick: () => setServer("2") },
+          ]}
+        />
         <button type="button" onClick={onSignOut}>Sign Out</button>
       </nav>
       <div className="topbar__main">
