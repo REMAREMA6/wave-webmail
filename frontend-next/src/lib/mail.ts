@@ -42,6 +42,8 @@ export type Draft = {
   cc: string;
   subject: string;
   body: string;
+  /** Shown alongside the sending account's email. Left blank, the recipient sees only the bare email. */
+  name?: string;
   /** Set on replies, forwards and saved drafts: these go out at once, as one email. */
   direct: boolean;
   title: string;

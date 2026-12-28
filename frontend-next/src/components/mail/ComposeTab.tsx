@@ -110,6 +110,10 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
             </select>
           </label>
           <label className="compose-field">
+            Name (shown with the from address; leave blank for just the email)
+            <input type="text" name="name" defaultValue={draft.name} placeholder="e.g. Daniel Reed" />
+          </label>
+          <label className="compose-field">
             To
             <textarea name="to" rows={2} required defaultValue={draft.to}
               placeholder={draft.direct ? "Addresses, separated by commas" : "One or more addresses. Each person gets a separate email."} />

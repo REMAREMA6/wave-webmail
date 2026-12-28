@@ -22,11 +22,13 @@ export async function migrate() {
       recipient text not null,
       subject text not null,
       body text not null,
+      name text,
       status text not null default 'queued',
       error text,
       created_at timestamptz not null default now(),
       sent_at timestamptz
     );
+    alter table messages add column if not exists name text;
     create table if not exists batch_files (batch text primary key, files jsonb not null);
     create table if not exists stop_list (email text primary key);
     create table if not exists docs (key text primary key, value jsonb not null);
