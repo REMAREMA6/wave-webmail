@@ -8,9 +8,14 @@ const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 export class BadRequest extends Error {}
 
 export async function enqueue(
-  input: { from?: unknown; to?: unknown; subject?: unknown; body?: unknown; name?: unknown; files?: unknown },
+  input: {
+    from?: unknown; to?: unknown; subject?: unknown; body?: unknown;
+    name?: unknown; replyToName?: unknown; replyToEmail?: unknown; files?: unknown;
+  },
 ) {
   const name = String(input.name ?? "").trim() || null;
+  const replyToEmail = String(input.replyToEmail ?? "").trim();
+  const replyTo = replyToEmail ? fromHeader(String(input.replyToName ?? ""), replyToEmail) : null;
   const all = [...new Set(String(input.to ?? "").split(/[\s,;]+/).map((s) => s.toLowerCase()).filter(Boolean))];
   const invalid = all.filter((e) => !EMAIL.test(e));
   if (!all.length) throw new BadRequest("Add at least one recipient.");
@@ -36,9 +41,9 @@ export async function enqueue(
   }
   // One email per recipient, so nobody sees anybody else's address.
   await db.query(
-    `insert into messages (batch, account_id, pinned, recipient, subject, body, name)
-     select $1, $2, $3, r, $4, $5, $7 from unnest($6::text[]) as r`,
-    [batch, from, from !== null, subject, body, to, name],
+    `insert into messages (batch, account_id, pinned, recipient, subject, body, name, reply_to)
+     select $1, $2, $3, r, $4, $5, $7, $8 from unnest($6::text[]) as r`,
+    [batch, from, from !== null, subject, body, to, name, replyTo],
   );
   return { batch, queued: to.length, skipped };
 }
@@ -76,7 +81,8 @@ export async function sendNext(): Promise<boolean> {
     await sendMail(
       { clientId: s.client_id, clientSecret: decrypt(s.client_secret), refreshToken: decrypt(account.token) },
       { from: job.name ? fromHeader(job.name, account.email) : account.email, to: job.recipient, subject: job.subject,
-        body: footer ? `${job.body}\n\n${footer}` : job.body, attachments: readFiles(saved.rows[0]?.files) },
+        body: footer ? `${job.body}\n\n${footer}` : job.body, replyTo: job.reply_to ?? undefined,
+        attachments: readFiles(saved.rows[0]?.files) },
     );
     await db.query("update messages set status = 'sent', sent_at = now() where id = $1", [job.id]);
   } catch (e) {

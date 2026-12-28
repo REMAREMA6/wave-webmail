@@ -242,6 +242,8 @@ export type Outgoing = {
   accountId: number; to: string; cc?: string; subject: string; body: string;
   /** Name to show alongside the sending account's email. Left out, the recipient sees only the bare email. */
   name?: string;
+  /** Where replies should go instead of the sending account. replyToEmail with no replyToName shows as a bare address. */
+  replyToName?: string; replyToEmail?: string;
   threadId?: string; inReplyTo?: string; references?: string;
   /** Attachments carried over from the message being forwarded. */
   forwardOf?: string;
@@ -263,8 +265,10 @@ export async function write(mail: Outgoing) {
   attachments.push(...readFiles(mail.files));
   if (attachments.reduce((n, f) => n + f.data.length, 0) > 25 * 1024 * 1024) throw new Error("The attachments are too large.");
   const from = mail.name ? fromHeader(mail.name, a.email) : a.email;
+  const replyToEmail = (mail.replyToEmail ?? "").trim();
+  const replyTo = replyToEmail ? fromHeader(mail.replyToName ?? "", replyToEmail) : undefined;
   const raw = Buffer.from(buildMime(from, mail.to, mail.subject, mail.body, {
-    cc: mail.cc, inReplyTo: mail.inReplyTo, references: mail.references, attachments,
+    cc: mail.cc, replyTo, inReplyTo: mail.inReplyTo, references: mail.references, attachments,
   })).toString("base64url");
   const message = { raw, ...(mail.threadId ? { threadId: mail.threadId } : {}) };
   if (mail.draft) {

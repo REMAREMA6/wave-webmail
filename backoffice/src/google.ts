@@ -81,12 +81,13 @@ const base64 = (b: Buffer) => b.toString("base64").replace(/.{76}/g, "$&\r\n");
 
 export function buildMime(
   from: string, to: string, subject: string, body: string,
-  extra: { cc?: string; inReplyTo?: string; references?: string; attachments?: Attachment[] } = {},
+  extra: { cc?: string; replyTo?: string; inReplyTo?: string; references?: string; attachments?: Attachment[] } = {},
 ) {
   const headers = [
     `From: ${oneLine(from)}`,
     `To: ${oneLine(to)}`,
     ...(extra.cc ? [`Cc: ${oneLine(extra.cc)}`] : []),
+    ...(extra.replyTo ? [`Reply-To: ${oneLine(extra.replyTo)}`] : []),
     `Subject: ${header(oneLine(subject))}`,
     ...(extra.inReplyTo ? [`In-Reply-To: ${oneLine(extra.inReplyTo)}`] : []),
     ...(extra.references ? [`References: ${oneLine(extra.references)}`] : []),
@@ -115,13 +116,17 @@ export async function accessToken(clientId: string, clientSecret: string, refres
 
 export async function sendMail(
   creds: { clientId: string; clientSecret: string; refreshToken: string },
-  mail: { from: string; to: string; subject: string; body: string; attachments?: Attachment[] },
+  mail: { from: string; to: string; subject: string; body: string; replyTo?: string; attachments?: Attachment[] },
 ) {
   const token = await accessToken(creds.clientId, creds.clientSecret, creds.refreshToken);
   const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ raw: Buffer.from(buildMime(mail.from, mail.to, mail.subject, mail.body, { attachments: mail.attachments })).toString("base64url") }),
+    body: JSON.stringify({
+      raw: Buffer.from(buildMime(mail.from, mail.to, mail.subject, mail.body, {
+        replyTo: mail.replyTo, attachments: mail.attachments,
+      })).toString("base64url"),
+    }),
     signal: AbortSignal.timeout(30_000),
   });
   if (res.ok) return;
