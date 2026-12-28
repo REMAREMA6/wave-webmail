@@ -6,19 +6,7 @@ import { CATALOG } from "@/lib/catalog";
 import { call, setPassword } from "@/lib/api";
 import { Menu } from "./common/Menu";
 import { Modal } from "./common/Modal";
-
-const SERVER_COOKIE = "backend-server";
-
-function getServer(): "1" | "2" {
-  if (typeof document === "undefined") return "1";
-  const match = document.cookie.match(/(?:^|;\s*)backend-server=([^;]*)/);
-  return match?.[1] === "2" ? "2" : "1";
-}
-
-function setServer(value: "1" | "2") {
-  document.cookie = `${SERVER_COOKIE}=${value}; path=/; max-age=31536000; SameSite=Lax`;
-  window.location.reload();
-}
+import { getServer, setServer } from "@/lib/server";
 
 export function TopBar({
   onHome, onSearch, onSignOut,
