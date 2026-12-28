@@ -25,6 +25,9 @@ export function MailSidebar({
     </button>
   );
   const plain = !view.q && !view.tag;
+  // The accounts list stays internal: nobody using the inbox needs to see which or how many Gmail
+  // accounts are connected behind it. Every message still carries its own account under the hood.
+  void accounts;
   return (
     <aside className="sidebar">
       <div className="newmsg-wrap">
@@ -40,13 +43,6 @@ export function MailSidebar({
         <div className="folder-list">
           {CATALOG.folders.map((f) =>
             item(f.id, f.icon, f.label, plain && view.folder === f.id, { folder: f.id, account: view.account }, counts[f.id]))}
-        </div>
-      </section>
-      <section className="side-group">
-        <h2 className="side-group__title">Accounts</h2>
-        <div className="folder-list">
-          {item("all", "personCard", "All accounts", !view.account, { ...view, account: undefined })}
-          {accounts.map((a) => item(String(a.id), "person", a.email, view.account === a.id, { ...view, account: a.id }))}
         </div>
       </section>
       <section className="side-group">
