@@ -113,7 +113,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, url:
   }
 
   // Contacts, calendar, tasks and preferences: one saved document each.
-  const doc = /^\/api\/data\/(contacts|events|tasks|prefs)$/.exec(path)?.[1];
+  const doc = /^\/api\/data\/(contacts|events|tasks|prefs|templates)$/.exec(path)?.[1];
   if (doc && get) {
     const { rows } = await db.query("select value from docs where key = $1", [doc]);
     return json(res, { value: rows[0]?.value ?? null });
@@ -229,3 +229,4 @@ export const app = () =>
       if (!res.headersSent) json(res, { error: message }, bad ? 400 : google ? 502 : 500);
     });
   });
+
