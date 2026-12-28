@@ -9,6 +9,8 @@ import { CalendarView } from "./calendar/CalendarView";
 import { TasksView } from "./tasks/TasksView";
 import { PreferencesView } from "./preferences/PreferencesView";
 import { call, getPassword, setPassword } from "@/lib/api";
+import { getServer, setServer } from "@/lib/server";
+import { Menu } from "./common/Menu";
 
 const GO: Record<string, AppName> = { m: "mail", a: "contacts", c: "calendar", t: "tasks", p: "prefs" };
 
@@ -83,6 +85,10 @@ export function WebmailShell() {
 function SignIn({ onSignIn }: { onSignIn: (password: string) => Promise<void> }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [server, setServerState] = useState<"1" | "2">("1");
+
+  useEffect(() => { setServerState(getServer()); }, []);
+
   return (
     <form
       className="compose-tab__form"
@@ -106,8 +112,16 @@ function SignIn({ onSignIn }: { onSignIn: (password: string) => Promise<void> })
         Password
         <input type="password" name="password" autoComplete="current-password" required />
       </label>
-      <div className="compose-tab__actions">
+      <div className="compose-tab__actions" style={{ alignItems: "center", gap: 8 }}>
         <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Signing in…" : "Sign In"}</button>
+        <Menu
+          title="Switch mail server"
+          label={<span aria-hidden="true" style={{ opacity: 0.6, fontSize: 12 }}>&middot;{server}</span>}
+          items={[
+            { label: "Server 1", checked: server === "1", onClick: () => setServer("1") },
+            { label: "Server 2", checked: server === "2", onClick: () => setServer("2") },
+          ]}
+        />
       </div>
     </form>
   );
