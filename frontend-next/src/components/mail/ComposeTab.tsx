@@ -114,8 +114,8 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
               <input type="text" name="replyToName" placeholder="e.g. Daniel Reed" />
             </label>
             <label className="compose-field">
-              Reply-To address (leave blank to use the sending account)
-              <input type="email" name="replyToEmail" placeholder="e.g. daniel@gmail.com" />
+              {draft.direct ? "Reply-To address (leave blank to use the sending account)" : "Reply-To address (required, so replies have a fixed destination)"}
+              <input type="email" name="replyToEmail" required={!draft.direct} placeholder="e.g. daniel@gmail.com" />
             </label>
           </div>
           <label className="compose-field">
@@ -166,3 +166,4 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
     </div>
   );
 }
+
