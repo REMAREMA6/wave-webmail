@@ -2,7 +2,21 @@
 
 import { download } from "@/lib/api";
 import { Icon } from "@/lib/icons";
-import type { FullMessage } from "@/lib/mail";
+import { addresses, displayName, type FullMessage } from "@/lib/mail";
+
+/** Cleans up a raw header ("Ann Lee <ann@x.com>, bob@x.com") into a readable line,
+    dropping stray quotes and only keeping the email when there's no separate name. */
+function addressLine(header: string): string {
+  if (!header) return "";
+  return header
+    .split(",")
+    .map((part) => {
+      const name = displayName(part);
+      const email = addresses(part)[0] ?? "";
+      return !email || name === email ? email || part.trim() : `${name} <${email}>`;
+    })
+    .join(", ");
+}
 
 export function ReadingPane({ message, status }: { message: FullMessage | null; status: string }) {
   if (!message) {
@@ -18,9 +32,10 @@ export function ReadingPane({ message, status }: { message: FullMessage | null; 
         <div className="msg-header">
           <div>
             <div><strong>{message.subject}</strong></div>
-            <div>From: {message.from}</div>
-            <div>To: {message.to}</div>
-            {message.cc && <div>Cc: {message.cc}</div>}
+            <div>From: {addressLine(message.from)}</div>
+            <div>To: {addressLine(message.to)}</div>
+            {message.cc && <div>Cc: {addressLine(message.cc)}</div>}
+            {message.replyTo && message.replyTo !== message.from && <div>Reply-To: {addressLine(message.replyTo)}</div>}
             <div suppressHydrationWarning>{new Date(message.date).toLocaleString()}</div>
             {message.attachments.map((f) => (
               <button
