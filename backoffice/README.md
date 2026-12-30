@@ -9,10 +9,17 @@ Holds the Google OAuth client and Gmail accounts, and sends through the Gmail AP
 
 ## After it starts
 1. In Google Cloud: enable the Gmail API, make a "Web application" OAuth client, and add the redirect URI shown on the back office page. Publish the app (in "Testing", sign-ins expire after 7 days).
-2. Sign in, save the client ID and secret, optionally set a front-site password, add Gmail accounts.
+2. Sign in to the back office and save the client ID and secret.
+3. On the mail site, press "Create account", then add your Gmail under Preferences, Accounts.
 
-## Front site (Vercel, root directory `frontend-next`)
-Set `BACKOFFICE_URL` to the back office address. `/api/*` is passed through by the server.
+## Accounts
+- Each person signs up with email and password and sees only their own Gmail, contacts, calendar, tasks and settings.
+- The first account created takes over everything made before accounts existed, so the owner signs up first.
+- Sign-up closes after 5 accounts (`MAX_USERS` on the host changes this). There is no password reset.
+- The stop list, the footer and the wait between emails are shared settings in the back office. The wait applies to each person separately.
+
+## Deploying the accounts change
+Merge its pull request into `cloudflare-frontend`, then pull request #24 into `feature/gmail-send` (the back office). Then create your account straight away.
 
 ## Limits
 A free Render service sleeps after about 15 minutes without visitors. Queued emails are saved and continue when it wakes.

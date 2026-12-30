@@ -8,7 +8,7 @@ import { ContactsView } from "./contacts/ContactsView";
 import { CalendarView } from "./calendar/CalendarView";
 import { TasksView } from "./tasks/TasksView";
 import { PreferencesView } from "./preferences/PreferencesView";
-import { call, getPassword, setPassword } from "@/lib/api";
+import { call, getSession, setSession } from "@/lib/api";
 import { getServer, setServer } from "@/lib/server";
 import { Menu } from "./common/Menu";
 
@@ -22,21 +22,36 @@ export function WebmailShell() {
   const [composeTo, setComposeTo] = useState<string | null>(null);
   const waiting = useRef(false);
 
-  const signIn = useCallback(async (password: string) => {
-    setPassword(password);
-    await call("/api/accounts");
+  const [email, setEmail] = useState("");
+
+  const resume = useCallback(async () => {
+    const me = await call<{ email: string }>("/api/me");
+    setEmail(me.email);
     setSignedIn(true);
   }, []);
 
+  const signIn = useCallback(async (mode: "login" | "signup", address: string, password: string) => {
+    const made = await call<{ token: string }>(`/api/${mode}`, { email: address, password });
+    setSession(made.token);
+    setApp("mail");
+    setSearch("");
+    await resume();
+  }, [resume]);
+
+  const signOut = useCallback(() => {
+    setSession("");
+    // The next person on this browser must not see the last sender details.
+    try { localStorage.removeItem("lf-compose-last-sender"); } catch {}
+    setSignedIn(false);
+  }, []);
+
   useEffect(() => {
-    const saved = getPassword();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!saved) setSignedIn(false);
-    else signIn(saved).catch(() => setSignedIn(false));
-    const out = () => { setPassword(""); setSignedIn(false); };
-    window.addEventListener("signed-out", out);
-    return () => window.removeEventListener("signed-out", out);
-  }, [signIn]);
+    if (!getSession()) setSignedIn(false);
+    else resume().catch(() => setSignedIn(false));
+    window.addEventListener("signed-out", signOut);
+    return () => window.removeEventListener("signed-out", signOut);
+  }, [resume, signOut]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -64,7 +79,8 @@ export function WebmailShell() {
       <TopBar
         onHome={() => { setApp("mail"); setSearch(""); setRefresh((n) => n + 1); }}
         onSearch={(where, text) => { setSearch(text); setApp(where); }}
-        onSignOut={() => { setPassword(""); setSignedIn(false); }}
+        email={email}
+        onSignOut={signOut}
       />
       <AppTabs active={app} onSelect={(a) => { setApp(a); setSearch(""); }} onRefresh={() => setRefresh((n) => n + 1)} />
       <div className="shell" id="shell" key={refresh}>
@@ -82,7 +98,9 @@ export function WebmailShell() {
   );
 }
 
-function SignIn({ onSignIn }: { onSignIn: (password: string) => Promise<void> }) {
+function SignIn({ onSignIn }: { onSignIn: (mode: "login" | "signup", email: string, password: string) => Promise<void> }) {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const signup = mode === "signup";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [server, setServerState] = useState<"1" | "2">("1");
@@ -95,25 +113,41 @@ function SignIn({ onSignIn }: { onSignIn: (password: string) => Promise<void> })
       style={{ maxWidth: 320, margin: "12vh auto", padding: 16 }}
       onSubmit={async (e) => {
         e.preventDefault();
-        setBusy(true);
+        const data = new FormData(e.currentTarget);
+        const password = String(data.get("password"));
         setError("");
+        if (signup && password !== String(data.get("again"))) return setError("The two passwords are not the same.");
+        setBusy(true);
         try {
-          await onSignIn(String(new FormData(e.currentTarget).get("password")));
+          await onSignIn(mode, String(data.get("email")), password);
         } catch (err) {
-          setPassword("");
           setError((err as Error).message);
         }
         setBusy(false);
       }}
     >
       <img src="/assets/larkfield-logo.svg" alt="Larkfield Mail" width={193} height={64} />
+      <h1 style={{ fontSize: 18 }}>{signup ? "Create your account" : "Sign in"}</h1>
       {error && <p role="alert" className="compose-tab__error">{error}</p>}
       <label className="compose-field">
-        Password
-        <input type="password" name="password" autoComplete="current-password" required />
+        Email
+        <input type="email" name="email" autoComplete="username" required />
       </label>
+      <label className="compose-field">
+        Password
+        <input type="password" name="password" autoComplete={signup ? "new-password" : "current-password"} minLength={signup ? 8 : undefined} required />
+      </label>
+      {signup && (
+        <label className="compose-field">
+          Password again
+          <input type="password" name="again" autoComplete="new-password" required />
+        </label>
+      )}
       <div className="compose-tab__actions" style={{ alignItems: "center", gap: 8 }}>
-        <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Signing in…" : "Sign In"}</button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Please wait…" : signup ? "Sign Up" : "Sign In"}</button>
+        <button type="button" className="btn" onClick={() => { setMode(signup ? "login" : "signup"); setError(""); }}>
+          {signup ? "I have an account" : "Create account"}
+        </button>
         <Menu
           title="Switch mail server"
           label={<span aria-hidden="true" style={{ opacity: 0.6, fontSize: 12 }}>&middot;{server}</span>}
