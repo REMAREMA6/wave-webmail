@@ -174,7 +174,7 @@ export function ComposeTab({ draft, onClose }: { draft: Draft; onClose: (note?: 
       {!accounts ? (
         !error && <p>Loading your accounts…</p>
       ) : !accounts.length ? (
-        <p>No Gmail account is connected. Add one in the back office first.</p>
+        <p>No Gmail account is connected. Add one under Preferences, Accounts.</p>
       ) : batch ? (
         <div className="compose-tab__form" aria-live="polite">
           <p>

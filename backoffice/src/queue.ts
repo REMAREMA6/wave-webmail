@@ -11,6 +11,7 @@ const DEFAULT_DAILY_CAP = 490;
 export class BadRequest extends Error {}
 
 export async function enqueue(
+  userId: number,
   input: {
     from?: unknown; to?: unknown; subject?: unknown; body?: unknown;
     name?: unknown; replyToName?: unknown; replyToEmail?: unknown; files?: unknown;
@@ -30,8 +31,8 @@ export async function enqueue(
   if (files.reduce((n, f) => n + f.data.length, 0) > MAX_FILES_BYTES) throw new BadRequest("Attachments can be 3 MB at most.");
   const from = input.from ? Number(input.from) : null;
   const { rows: accounts } = await db.query(
-    "select id from accounts where status = 'ok' and ($1::int is null or id = $1)", [from]);
-  if (!accounts.length) throw new BadRequest("No working Gmail account. Connect one in the back office.");
+    "select id from accounts where user_id = $1 and status = 'ok' and ($2::int is null or id = $2)", [userId, from]);
+  if (!accounts.length) throw new BadRequest("No working Gmail account. Connect one under Preferences, Accounts.");
 
   const { rows: stopped } = await db.query("select email from stop_list where email = any($1)", [all]);
   const skipped = stopped.map((r) => r.email);
@@ -44,9 +45,9 @@ export async function enqueue(
   }
   // One email per recipient, so nobody sees anybody else's address.
   await db.query(
-    `insert into messages (batch, account_id, pinned, recipient, subject, body, name, reply_to)
-     select $1, $2, $3, r, $4, $5, $7, $8 from unnest($6::text[]) as r`,
-    [batch, from, from !== null, subject, body, to, name, replyTo],
+    `insert into messages (batch, account_id, pinned, recipient, subject, body, name, reply_to, user_id)
+     select $1, $2, $3, r, $4, $5, $7, $8, $9 from unnest($6::text[]) as r`,
+    [batch, from, from !== null, subject, body, to, name, replyTo, userId],
   );
   return { batch, queued: to.length, skipped };
 }
@@ -55,15 +56,17 @@ export async function enqueue(
 export async function sendNext(): Promise<boolean> {
   const s = await getSettings();
   const dailyCap = Number(s.daily_cap ?? DEFAULT_DAILY_CAP);
+  const gap = Math.max(Number(s.gap_seconds ?? DEFAULT_GAP), 1);
   // Least-recently-used working account, still under its own daily cap, takes the next unpinned message.
   // The cap stops us before Gmail does: an account that's sent `dailyCap` in the last 24h sits out
   // until that window rolls past, so we never actually hit Gmail's own throttle.
   const { rows: [job] } = await db.query(`
-    update messages m set status = 'sending', account_id = pick.account
+    update messages m set status = 'sending', account_id = pick.account, tried_at = now()
     from (
       select q.id, a.id as account
       from messages q
       join accounts a on a.status = 'ok'
+        and a.user_id = q.user_id
         and (a.resting_until is null or a.resting_until < now())
         and (not q.pinned or a.id = q.account_id)
         and (
@@ -71,13 +74,18 @@ export async function sendNext(): Promise<boolean> {
           where s2.account_id = a.id and s2.status = 'sent' and s2.sent_at > now() - interval '24 hours'
         ) < $1
       where q.status = 'queued'
+        -- The wait is per person, so one person's long list does not hold up anyone else.
+        and not exists (
+          select 1 from messages w
+          where w.user_id = q.user_id and w.tried_at > now() - make_interval(secs => $2)
+        )
       order by q.id,
         (select max(sent_at) from messages x where x.account_id = a.id) nulls first, a.id
       limit 1
     ) pick
     where m.id = pick.id and m.status = 'queued'
     returning m.*`,
-    [dailyCap],
+    [dailyCap, gap],
   );
   if (!job) return false;
 
@@ -115,6 +123,8 @@ export async function sendNext(): Promise<boolean> {
   return true;
 }
 
+export const DEFAULT_GAP = 5;
+
 export const DEFAULT_FOOTER = 'If you would rather not hear from me again, reply "stop".';
 
 export async function runWorker() {
@@ -122,12 +132,10 @@ export async function runWorker() {
   await db.query(
     "update messages set status = 'failed', error = 'Interrupted by a restart: check your Sent folder' where status = 'sending'");
   for (;;) {
-    let wait = 2_000;
+    let wait = 1_000;
     try {
-      if (await sendNext()) {
-        const gap = Number((await getSettings()).gap_seconds ?? 20);
-        wait = Math.max(gap, 1) * 1000;
-      }
+      // Straight on to the next person's email; sendNext holds back anyone still waiting.
+      if (await sendNext()) wait = 100;
     } catch (e) {
       console.error("worker:", e);
       wait = 10_000;

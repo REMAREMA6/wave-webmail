@@ -23,12 +23,16 @@ export const loginPage = (notice = "") =>
 <label>Password<input type="password" name="password" required autofocus></label>
 <button>Sign in</button></form></section>`, notice);
 
+export const confirmPage = (gmail: string, person: string, pending: string) =>
+  page("Connect Gmail", `<section><p>Connect <b>${esc(gmail)}</b> to the mail account <b>${esc(person)}</b>?</p>
+<p class="muted">That account will be able to read and send this Gmail. If you do not recognise ${esc(person)}, close this tab.</p>
+<form method="post" action="/oauth/confirm"><input type="hidden" name="pending" value="${esc(pending)}"><button>Connect</button></form></section>`);
+
 export function home(d: {
-  redirectUri: string; settings: Record<string, string>; footer: string;
+  redirectUri: string; settings: Record<string, string>; footer: string; users: any[];
   accounts: any[]; messages: any[]; counts: any[]; stopped: string[]; notice: string;
 }) {
   const s = d.settings;
-  const ready = s.client_id && s.client_secret;
   return page("Back office", `
 <section><h2>Google OAuth client</h2>
 <p class="muted">In Google Cloud, add this as an authorised redirect URI:<br><code>${esc(d.redirectUri)}</code></p>
@@ -37,15 +41,18 @@ export function home(d: {
 <label>Client secret<input type="password" name="client_secret" autocomplete="new-password" placeholder="${s.client_secret ? "Saved. Leave empty to keep it" : ""}" ${s.client_secret ? "" : "required"}></label>
 <button>Save</button></form></section>
 
+<section><h2>People</h2>
+${d.users.map((u) => `<div class="row"><span>${esc(u.email)}</span>
+<form method="post" action="/users/remove" onsubmit="return confirm('Remove this person and all their data?')"><input type="hidden" name="id" value="${u.id}"><button class="plain">Remove</button></form></div>`).join("") || '<p class="muted">Nobody has signed up yet.</p>'}</section>
+
 <section><h2>Gmail accounts</h2>
-${d.accounts.map((a) => `<div class="row"><span>${esc(a.email)}<br><span class="muted">${a.status === "ok" ? (a.resting ? "Hit a Gmail limit, resting" : "Ready") : "Sign-in expired: connect it again"}</span></span>
+${d.accounts.map((a) => `<div class="row"><span>${esc(a.email)}<br><span class="muted">${a.owner ? `${esc(a.owner)} · ` : ""}${a.status === "ok" ? (a.resting ? "Hit a Gmail limit, resting" : "Ready") : "Sign-in expired: connect it again"}</span></span>
 <form method="post" action="/accounts/remove"><input type="hidden" name="id" value="${a.id}"><button class="plain">Remove</button></form></div>`).join("") || '<p class="muted">None yet.</p>'}
-${ready ? '<p><a href="/oauth/start"><button type="button">Add Gmail account</button></a></p>' : '<p class="muted">Save the OAuth client first.</p>'}</section>
+<p class="muted">Each person adds their own Gmail on the mail site, under Preferences, Accounts.</p></section>
 
 <section><h2>Sending</h2>
 <form method="post" action="/settings/sending">
-<label>Password people type on the front site<input type="password" name="send_password" autocomplete="new-password" placeholder="${s.send_password ? "Saved. Leave empty to keep it" : "Optional"}"></label>
-<label>Seconds between emails<input type="number" name="gap_seconds" min="1" value="${esc(s.gap_seconds ?? 20)}"></label>
+<label>Seconds between emails (for each person)<input type="number" name="gap_seconds" min="1" value="${esc(s.gap_seconds ?? 5)}"></label>
 <label>Line added under every email<textarea name="footer" rows="2">${esc(d.footer)}</textarea></label>
 <button>Save</button></form></section>
 

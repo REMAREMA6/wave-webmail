@@ -7,15 +7,16 @@ type Account = { id: number; email: string; token: string };
 
 const tokens = new Map<string, { value: string; until: number }>();
 
-async function accounts(id?: number): Promise<Account[]> {
+async function accounts(userId: number, id?: number): Promise<Account[]> {
   const { rows } = await db.query(
-    "select id, email, token from accounts where status = 'ok' and ($1::int is null or id = $1) order by email",
-    [id ?? null]);
+    "select id, email, token from accounts where user_id = $1 and status = 'ok' and ($2::int is null or id = $2) order by email",
+    [userId, id ?? null]);
   return rows;
 }
 
-export async function account(id: number) {
-  const [a] = await accounts(id);
+export async function account(userId: number, id: number) {
+  // A missing id must not fall back to "any account".
+  const [a] = Number.isInteger(id) ? await accounts(userId, id) : [];
   if (!a) throw new NotFound("That Gmail account is not connected.");
   return a;
 }
@@ -93,10 +94,10 @@ function summary(a: Account, m: any, attached: Set<string>) {
 }
 
 /** Newest messages of a folder or tag, from one account or all of them. */
-export async function list(opts: { folder: string; accountId?: number; q?: string; tag?: string; limit: number }) {
+export async function list(userId: number, opts: { folder: string; accountId?: number; q?: string; tag?: string; limit: number }) {
   const folder = FOLDERS[opts.folder] ?? FOLDERS.all;
   const errors: string[] = [];
-  const per = await Promise.all((await accounts(opts.accountId)).map(async (a) => {
+  const per = await Promise.all((await accounts(userId, opts.accountId)).map(async (a) => {
     try {
       const params = new URLSearchParams({ maxResults: String(opts.limit) });
       if (opts.tag) {
@@ -139,8 +140,8 @@ const plain = (html: string) =>
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
 
 /** One message with its text. HTML mail is reduced to plain text, so nothing in it can run. */
-export async function read(accountId: number, id: string) {
-  const a = await account(accountId);
+export async function read(userId: number, accountId: number, id: string) {
+  const a = await account(userId, accountId);
   const m = await gmail(a, `messages/${encodeURIComponent(id)}?format=full`);
   let text = "", html = "";
   const attachments: { id: string; name: string; type: string; size: number }[] = [];
@@ -166,8 +167,8 @@ export async function read(accountId: number, id: string) {
   };
 }
 
-export async function attachment(accountId: number, id: string, attachmentId: string) {
-  const a = await account(accountId);
+export async function attachment(userId: number, accountId: number, id: string, attachmentId: string) {
+  const a = await account(userId, accountId);
   const data = await gmail(a, `messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`);
   return Buffer.from(data.data, "base64url");
 }
@@ -188,8 +189,8 @@ const CHANGES: Record<string, { add?: string[]; remove?: string[] }> = {
   inbox: { add: ["INBOX"] },
 };
 
-export async function act(accountId: number, id: string, action: string, tag?: string) {
-  const a = await account(accountId);
+export async function act(userId: number, accountId: number, id: string, action: string, tag?: string) {
+  const a = await account(userId, accountId);
   const path = `messages/${encodeURIComponent(id)}`;
   if (action === "trash") return void await gmail(a, `${path}/trash`, "POST");
   if (action === "untrash") {
@@ -210,9 +211,9 @@ export async function act(accountId: number, id: string, action: string, tag?: s
   await gmail(a, `${path}/modify`, "POST", { addLabelIds: change.add ?? [], removeLabelIds: change.remove ?? [] });
 }
 
-export async function tags() {
+export async function tags(userId: number) {
   const names = new Set<string>();
-  for (const a of await accounts()) {
+  for (const a of await accounts(userId)) {
     try {
       for (const l of (await gmail(a, "labels")).labels) if (l.type === "user") names.add(l.name);
     } catch {}
@@ -220,14 +221,14 @@ export async function tags() {
   return [...names].sort();
 }
 
-export async function createTag(name: string) {
-  for (const a of await accounts()) await labelId(a, name);
+export async function createTag(userId: number, name: string) {
+  for (const a of await accounts(userId)) await labelId(a, name);
 }
 
 /** Unread and draft totals shown beside the folders. */
-export async function counts(accountId?: number) {
+export async function counts(userId: number, accountId?: number) {
   const out = { inbox: 0, junk: 0, drafts: 0 };
-  await Promise.all((await accounts(accountId)).map(async (a) => {
+  await Promise.all((await accounts(userId, accountId)).map(async (a) => {
     try {
       const [inbox, junk, drafts] = await Promise.all(["INBOX", "SPAM", "DRAFT"].map((l) => gmail(a, `labels/${l}`)));
       out.inbox += inbox.messagesUnread ?? 0;
@@ -253,13 +254,13 @@ export type Outgoing = {
 };
 
 /** Sends one message now (replies, forwards), or saves it as a draft. */
-export async function write(mail: Outgoing) {
-  const a = await account(mail.accountId);
+export async function write(userId: number, mail: Outgoing) {
+  const a = await account(userId, mail.accountId);
   const attachments: Attachment[] = [];
   if (mail.forwardOf) {
-    const original = await read(a.id, mail.forwardOf);
+    const original = await read(userId, a.id, mail.forwardOf);
     for (const f of original.attachments) {
-      attachments.push({ name: f.name, type: f.type, data: await attachment(a.id, mail.forwardOf, f.id) });
+      attachments.push({ name: f.name, type: f.type, data: await attachment(userId, a.id, mail.forwardOf, f.id) });
     }
   }
   attachments.push(...readFiles(mail.files));
@@ -278,7 +279,7 @@ export async function write(mail: Outgoing) {
     return;
   }
   await gmail(a, "messages/send", "POST", message);
-  if (mail.draftId) await discard(a.id, mail.draftId);
+  if (mail.draftId) await discard(userId, a.id, mail.draftId);
 }
 
 /** Gmail wants the draft's own id; the list gives message ids. */
@@ -287,8 +288,8 @@ async function draftFor(a: Account, messageId: string): Promise<string | undefin
   return found.find((d: any) => d.message.id === messageId)?.id;
 }
 
-export async function discard(accountId: number, messageId: string) {
-  const a = await account(accountId);
+export async function discard(userId: number, accountId: number, messageId: string) {
+  const a = await account(userId, accountId);
   const id = await draftFor(a, messageId);
   if (id) await gmail(a, `drafts/${id}`, "DELETE");
 }
