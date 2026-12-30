@@ -9,7 +9,9 @@ const server1 = (process.env.BACKOFFICE_URL_1 ?? process.env.BACKOFFICE_URL)?.re
 const server2 = process.env.BACKOFFICE_URL_2?.replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
-  ...(server1
+  // Cloudflare Pages sets CF_PAGES: build static files there, and let
+  // functions/api forward /api/* instead of a rewrite.
+  ...(server1 && !process.env.CF_PAGES
     ? {
         rewrites: async () => ({
           beforeFiles: [
