@@ -22,21 +22,36 @@ export function WebmailShell() {
   const [composeTo, setComposeTo] = useState<string | null>(null);
   const waiting = useRef(false);
 
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [recovery, setRecovery] = useState("");
 
   const resume = useCallback(async () => {
-    const me = await call<{ email: string }>("/api/me");
-    setEmail(me.email);
+    const me = await call<{ username: string }>("/api/me");
+    setUsername(me.username);
     setSignedIn(true);
   }, []);
 
-  const signIn = useCallback(async (mode: "login" | "signup", address: string, password: string) => {
-    const made = await call<{ token: string }>(`/api/${mode}`, { email: address, password });
+  // A recovery link carries its token after the #. Take it out of the address bar once read.
+  useEffect(() => {
+    const read = () => {
+      const token = /^#recover=([\w-]+)$/.exec(window.location.hash)?.[1];
+      if (!token) return;
+      setRecovery(token);
+      window.history.replaceState(null, "", window.location.pathname);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
+  const signIn = useCallback(async (mode: Mode, name: string, password: string) => {
+    const made = await call<{ token: string }>(`/api/${mode}`, { username: name, password, token: recovery || undefined });
     setSession(made.token);
+    setRecovery("");
     setApp("mail");
     setSearch("");
     await resume();
-  }, [resume]);
+  }, [resume, recovery]);
 
   const signOut = useCallback(() => {
     setSession("");
@@ -71,6 +86,7 @@ export function WebmailShell() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  if (recovery) return <SignIn recovering onSignIn={signIn} onCancel={() => setRecovery("")} />;
   if (signedIn === null) return <p style={{ padding: 24 }}>Opening Larkfield Mail… The first visit can take a minute.</p>;
   if (!signedIn) return <SignIn onSignIn={signIn} />;
 
@@ -79,7 +95,7 @@ export function WebmailShell() {
       <TopBar
         onHome={() => { setApp("mail"); setSearch(""); setRefresh((n) => n + 1); }}
         onSearch={(where, text) => { setSearch(text); setApp(where); }}
-        email={email}
+        username={username}
         onSignOut={signOut}
       />
       <AppTabs active={app} onSelect={(a) => { setApp(a); setSearch(""); }} onRefresh={() => setRefresh((n) => n + 1)} />
@@ -98,9 +114,18 @@ export function WebmailShell() {
   );
 }
 
-function SignIn({ onSignIn }: { onSignIn: (mode: "login" | "signup", email: string, password: string) => Promise<void> }) {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+type Mode = "login" | "signup" | "recover";
+
+function SignIn({ onSignIn, recovering = false, onCancel }: {
+  onSignIn: (mode: Mode, username: string, password: string) => Promise<void>;
+  recovering?: boolean;
+  onCancel?: () => void;
+}) {
+  const [picked, setMode] = useState<"login" | "signup">("login");
+  const [forgot, setForgot] = useState(false);
+  const mode: Mode = recovering ? "recover" : picked;
   const signup = mode === "signup";
+  const choosing = signup || recovering;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [server, setServerState] = useState<"1" | "2">("1");
@@ -116,10 +141,10 @@ function SignIn({ onSignIn }: { onSignIn: (mode: "login" | "signup", email: stri
         const data = new FormData(e.currentTarget);
         const password = String(data.get("password"));
         setError("");
-        if (signup && password !== String(data.get("again"))) return setError("The two passwords are not the same.");
+        if (choosing && password !== String(data.get("again"))) return setError("The two passwords are not the same.");
         setBusy(true);
         try {
-          await onSignIn(mode, String(data.get("email")), password);
+          await onSignIn(mode, String(data.get("username")), password);
         } catch (err) {
           setError((err as Error).message);
         }
@@ -127,27 +152,31 @@ function SignIn({ onSignIn }: { onSignIn: (mode: "login" | "signup", email: stri
       }}
     >
       <img src="/assets/larkfield-logo.svg" alt="Larkfield Mail" width={193} height={64} />
-      <h1 style={{ fontSize: 18 }}>{signup ? "Create your account" : "Sign in"}</h1>
+      <h1 style={{ fontSize: 18 }}>{recovering ? "Set a new password" : signup ? "Create your account" : "Sign in"}</h1>
       {error && <p role="alert" className="compose-tab__error">{error}</p>}
       <label className="compose-field">
-        Email
-        <input type="email" name="email" autoComplete="username" required />
+        Username
+        <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
       </label>
       <label className="compose-field">
-        Password
-        <input type="password" name="password" autoComplete={signup ? "new-password" : "current-password"} minLength={signup ? 8 : undefined} required />
+        {recovering ? "New password" : "Password"}
+        <input type="password" name="password" autoComplete={choosing ? "new-password" : "current-password"} minLength={choosing ? 8 : undefined} required />
       </label>
-      {signup && (
+      {choosing && (
         <label className="compose-field">
           Password again
           <input type="password" name="again" autoComplete="new-password" required />
         </label>
       )}
       <div className="compose-tab__actions" style={{ alignItems: "center", gap: 8 }}>
-        <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Please wait…" : signup ? "Sign Up" : "Sign In"}</button>
-        <button type="button" className="btn" onClick={() => { setMode(signup ? "login" : "signup"); setError(""); }}>
-          {signup ? "I have an account" : "Create account"}
-        </button>
+        <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? "Please wait…" : recovering ? "Save password" : signup ? "Sign Up" : "Sign In"}</button>
+        {recovering ? (
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+        ) : (
+          <button type="button" className="btn" onClick={() => { setMode(signup ? "login" : "signup"); setError(""); setForgot(false); }}>
+            {signup ? "I have an account" : "Create account"}
+          </button>
+        )}
         <Menu
           title="Switch mail server"
           label={<span aria-hidden="true" style={{ opacity: 0.6, fontSize: 12 }}>&middot;{server}</span>}
@@ -157,6 +186,12 @@ function SignIn({ onSignIn }: { onSignIn: (mode: "login" | "signup", email: stri
           ]}
         />
       </div>
+      {mode === "login" && (
+        <>
+          <button type="button" className="btn" style={{ marginTop: 8 }} aria-expanded={forgot} onClick={() => setForgot(!forgot)}>Forgot password?</button>
+          {forgot && <p>Ask the person who set up this mail for a recovery link, then open it.</p>}
+        </>
+      )}
     </form>
   );
 }

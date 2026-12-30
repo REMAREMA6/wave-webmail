@@ -5,8 +5,8 @@ import { decrypt, encrypt, same, sign } from "./crypto.ts";
 import { authUrl, exchangeCode, GoogleError } from "./google.ts";
 import * as mail from "./gmail.ts";
 import { BadRequest, DEFAULT_FOOTER, DEFAULT_GAP, enqueue } from "./queue.ts";
-import { changePassword, findUser, passwordMatches, session, signUp, userFromSession } from "./users.ts";
-import { confirmPage, esc, home, loginPage, page } from "./pages.ts";
+import { changePassword, findUser, passwordMatches, recover, recoveryToken, session, signUp, userFromSession } from "./users.ts";
+import { confirmPage, esc, home, loginPage, page, recoveryPage } from "./pages.ts";
 
 const WEEK = 7 * 24 * 3600;
 
@@ -47,7 +47,7 @@ const json = (res: ServerResponse, body: unknown, status = 200) =>
 const go = (res: ServerResponse, notice = "", extra: Record<string, string> = {}) =>
   res.writeHead(303, { location: notice ? `/?notice=${encodeURIComponent(notice)}` : "/", ...extra }).end();
 
-/** Recent wrong passwords per email address, to slow down guessing. */
+/** Recent wrong passwords per username, to slow down guessing. */
 const failures = new Map<string, number[]>();
 
 async function body(req: IncomingMessage, limit: number) {
@@ -56,30 +56,33 @@ async function body(req: IncomingMessage, limit: number) {
   return JSON.parse(await readBody(req, limit));
 }
 
-/** The front site's API. Each person signs in with their own email and password. */
+/** The front site's API. Each person signs in with their own username and password. */
 async function api(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
   // The API reads and sends real mail, so it stays shut until the back office is protected.
   if (!process.env.ADMIN_PASSWORD) return json(res, { error: "Add ADMIN_PASSWORD on the server first." }, 403);
 
-  if (req.method === "POST" && (path === "/api/signup" || path === "/api/login")) {
+  if (req.method === "POST" && ["/api/signup", "/api/login", "/api/recover"].includes(path)) {
     const data = await body(req, 2_000);
-    const email = String(data.email ?? "").trim().toLowerCase();
+    const username = String(data.username ?? "").trim().toLowerCase();
     const password = String(data.password ?? "");
-    if (path === "/api/signup") {
-      const user = await signUp(email, password);
-      return json(res, { token: session(user), email: user.email });
+    if (path !== "/api/login") {
+      const user = path === "/api/signup"
+        ? await signUp(username, password)
+        : await recover(username, String(data.token ?? ""), password);
+      failures.delete(username);
+      return json(res, { token: session(user), username: user.email });
     }
-    const recent = (failures.get(email) ?? []).filter((t) => Date.now() - t < 10 * 60_000);
+    const recent = (failures.get(username) ?? []).filter((t) => Date.now() - t < 10 * 60_000);
     if (recent.length >= 10) return json(res, { error: "Too many wrong passwords. Wait ten minutes." }, 429);
-    const { rows: [user] } = await db.query("select id, email, password from users where email = $1", [email]);
+    const { rows: [user] } = await db.query("select id, email, password from users where email = $1", [username]);
     if (!user || !passwordMatches(password, user.password)) {
       if (failures.size > 1000) failures.clear();
-      failures.set(email, [...recent, Date.now()]);
+      failures.set(username, [...recent, Date.now()]);
       await new Promise((r) => setTimeout(r, 500));
-      return json(res, { error: "Wrong email or password." }, 401);
+      return json(res, { error: "Wrong username or password." }, 401);
     }
-    failures.delete(email);
-    return json(res, { token: session(user), email: user.email });
+    failures.delete(username);
+    return json(res, { token: session(user), username: user.email });
   }
 
   const user = await userFromSession(String(req.headers["x-session"] ?? ""));
@@ -93,7 +96,7 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string, url:
   const route = `${req.method} ${path}`;
 
   switch (route) {
-    case "GET /api/me": return json(res, { email: user.email });
+    case "GET /api/me": return json(res, { username: user.email });
     case "GET /api/accounts": {
       const { rows } = await db.query(
         "select id, email from accounts where user_id = $1 and status = 'ok' order by email", [uid]);
@@ -265,6 +268,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       // Their Gmail connections, emails and saved data go with them.
       await db.query("delete from users where id = $1", [field("id")]);
       return go(res, "Person removed.");
+    case "/users/recovery": {
+      const made = await recoveryToken(Number(field("id")));
+      if (!made) return go(res, "That person no longer exists.");
+      const site = (process.env.FRONT_URL || "https://larkfield-mail.pages.dev").replace(/\/$/, "");
+      // After the #, so the token never reaches a server log.
+      return html(res, recoveryPage(made.username, `${site}/#recover=${made.token}`));
+    }
     case "/stop/add":
       await db.query("insert into stop_list values ($1) on conflict do nothing", [field("email").toLowerCase()]);
       return go(res, "Added.");
