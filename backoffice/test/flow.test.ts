@@ -33,12 +33,12 @@ test("sign up, connect Gmail, send, keep people apart", async () => {
   await post("/stop/add", { email: "no@example.com" });
 
   const account = async (path: string, email: string, password: string) =>
-    api(`/api/${path}`, "", { email, password });
-  assert.equal((await account("signup", "one@larkfield.test", "short")).status, 400);
-  const front: string = ((await (await account("signup", "One@larkfield.test", "first-pass-1")).json()) as any).token;
-  assert.equal((await account("signup", "one@larkfield.test", "first-pass-1")).status, 400);
-  assert.equal((await account("login", "one@larkfield.test", "wrong-pass-1")).status, 401);
-  assert.equal((await account("login", "one@larkfield.test", "first-pass-1")).status, 200);
+    api(`/api/${path}`, "", { username: email, password });
+  assert.equal((await account("signup", "one.person", "short")).status, 400);
+  const front: string = ((await (await account("signup", "One.person", "first-pass-1")).json()) as any).token;
+  assert.equal((await account("signup", "one.person", "first-pass-1")).status, 400);
+  assert.equal((await account("login", "one.person", "wrong-pass-1")).status, 401);
+  assert.equal((await account("login", "one.person", "first-pass-1")).status, 200);
   assert.equal((await api("/api/accounts", "junk")).status, 401);
 
   const connect = async (token: string) => {
@@ -55,7 +55,7 @@ test("sign up, connect Gmail, send, keep people apart", async () => {
   assert.deepEqual(((await (await api("/api/data/tasks", front)).json()) as any).value, [{ id: "old" }]);
 
   // A second person sees none of it and cannot touch it.
-  const two: string = ((await (await account("signup", "two@larkfield.test", "second-pass-2")).json()) as any).token;
+  const two: string = ((await (await account("signup", "two.person", "second-pass-2")).json()) as any).token;
   const other = async (path: string, body?: unknown) => (await api(path, two, body)).json() as Promise<any>;
   assert.deepEqual(await other("/api/accounts"), []);
   assert.deepEqual((await other("/api/data/tasks")).value, []);
@@ -147,14 +147,38 @@ test("sign up, connect Gmail, send, keep people apart", async () => {
   const fresh: string = ((await changed.json()) as any).token;
   assert.equal((await api("/api/accounts", fresh)).status, 200);
 
+  // Recovery link: made in the back office, works once, only for its own username.
+  assert.equal((await account("signup", "a@b.co", "password-99")).status, 400);
+  const make = async () => {
+    const page = await (await post("/users/recovery", { id: "1" })).text();
+    return /#recover=([\w-]+)/.exec(page)![1];
+  };
+  const recoverAs = (username: string, token: string, password: string) =>
+    api("/api/recover", "", { username, token, password });
+  const older = await make();
+  const link = await make();
+  assert.equal((await recoverAs("one.person", older, "third-pass-3")).status, 400);
+  assert.equal((await recoverAs("two.person", link, "third-pass-3")).status, 400);
+  assert.equal((await recoverAs("one.person", link, "short")).status, 400);
+  const recovered = await recoverAs("One.person", link, "third-pass-3");
+  assert.equal(recovered.status, 200);
+  assert.equal((await recoverAs("one.person", link, "fourth-pass-4")).status, 400);
+  assert.equal((await api("/api/accounts", fresh)).status, 401);
+  const again: string = ((await recovered.json()) as any).token;
+  assert.equal((await api("/api/accounts", again)).status, 200);
+  assert.equal((await account("login", "one.person", "third-pass-3")).status, 200);
+  const late = await make();
+  await db.query("update users set recovery_until = now() - interval '1 second'");
+  assert.equal((await recoverAs("one.person", late, "fourth-pass-4")).status, 400);
+
   // Sign-up closes after five people.
-  for (const n of [3, 4, 5]) assert.equal((await account("signup", `p${n}@larkfield.test`, "password-99")).status, 200);
-  assert.equal((await account("signup", "p6@larkfield.test", "password-99")).status, 400);
+  for (const n of [3, 4, 5]) assert.equal((await account("signup", `p${n}.person`, "password-99")).status, 200);
+  assert.equal((await account("signup", "p6.person", "password-99")).status, 400);
 
   // Without a password the back office is open, but the mail API stays shut.
   delete process.env.ADMIN_PASSWORD;
   cookie = "";
-  assert.equal((await api("/api/mail", fresh)).status, 403);
+  assert.equal((await api("/api/mail", again)).status, 403);
   assert.match(await (await fetch(base)).text(), /Client secret/);
 
   server.close();

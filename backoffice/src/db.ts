@@ -40,6 +40,8 @@ export async function migrate() {
       password text not null,
       created_at timestamptz not null default now()
     );
+    alter table users add column if not exists recovery_hash text;
+    alter table users add column if not exists recovery_until timestamptz;
     alter table accounts add column if not exists user_id int references users(id) on delete cascade;
     alter table messages add column if not exists user_id int references users(id) on delete cascade;
     alter table messages add column if not exists tried_at timestamptz;
