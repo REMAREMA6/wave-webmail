@@ -13,9 +13,12 @@ Holds the Google OAuth client and Gmail accounts, and sends through the Gmail AP
 3. On the mail site, press "Create account", then add your Gmail under Preferences, Accounts.
 
 ## Accounts
-- Each person signs up with email and password and sees only their own Gmail, contacts, calendar, tasks and settings.
+- Each person signs up with a username and password and sees only their own Gmail, contacts, calendar, tasks and settings.
 - The first account created takes over everything made before accounts existed, so the owner signs up first.
-- Sign-up closes after 5 accounts (`MAX_USERS` on the host changes this). There is no password reset.
+- Sign-up closes after 5 accounts (`MAX_USERS` on the host changes this).
+- Forgot password: in the back office, under People, press **Create recovery link** and send the link to that person. It works once, only with their username, for 24 hours. A newer link replaces it.
+- The link opens `https://larkfield-mail.pages.dev`; set `FRONT_URL` if the mail site moves.
+- Accounts made earlier with an email address sign in with that address as the username.
 - The stop list, the footer and the wait between emails are shared settings in the back office. The wait applies to each person separately.
 
 ## Deploying the accounts change

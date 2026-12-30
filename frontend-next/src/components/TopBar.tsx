@@ -8,9 +8,9 @@ import { Modal } from "./common/Modal";
 import { getServer, setServer } from "@/lib/server";
 
 export function TopBar({
-  email, onHome, onSearch, onSignOut,
+  username, onHome, onSearch, onSignOut,
 }: {
-  email: string;
+  username: string;
   onHome: () => void;
   onSearch: (where: "mail" | "contacts", text: string) => void;
   onSignOut: () => void;
@@ -84,7 +84,7 @@ export function TopBar({
         </form>
         <div className="topbar__user">
           <span className="topbar__account" title="Account">
-            <span>{email}</span>
+            <span>{username}</span>
           </span>
         </div>
       </div>

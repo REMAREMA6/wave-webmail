@@ -28,6 +28,12 @@ export const confirmPage = (gmail: string, person: string, pending: string) =>
 <p class="muted">That account will be able to read and send this Gmail. If you do not recognise ${esc(person)}, close this tab.</p>
 <form method="post" action="/oauth/confirm"><input type="hidden" name="pending" value="${esc(pending)}"><button>Connect</button></form></section>`);
 
+export const recoveryPage = (username: string, link: string) =>
+  page("Recovery link", `<section><p>Send this link to <b>${esc(username)}</b>. It works once, only with that username, for 24 hours.</p>
+<label>Link<input id="link" value="${esc(link)}" readonly onfocus="this.select()"></label>
+<button type="button" onclick="const i=document.getElementById('link');i.select();navigator.clipboard.writeText(i.value).then(()=>this.textContent='Copied')">Copy link</button></section>
+<p><a href="/">Back to the back office</a></p>`);
+
 export function home(d: {
   redirectUri: string; settings: Record<string, string>; footer: string; users: any[];
   accounts: any[]; messages: any[]; counts: any[]; stopped: string[]; notice: string;
@@ -43,7 +49,8 @@ export function home(d: {
 
 <section><h2>People</h2>
 ${d.users.map((u) => `<div class="row"><span>${esc(u.email)}</span>
-<form method="post" action="/users/remove" onsubmit="return confirm('Remove this person and all their data?')"><input type="hidden" name="id" value="${u.id}"><button class="plain">Remove</button></form></div>`).join("") || '<p class="muted">Nobody has signed up yet.</p>'}</section>
+<span style="display:flex;gap:8px"><form method="post" action="/users/recovery"><input type="hidden" name="id" value="${u.id}"><button>Create recovery link</button></form>
+<form method="post" action="/users/remove" onsubmit="return confirm('Remove this person and all their data?')"><input type="hidden" name="id" value="${u.id}"><button class="plain">Remove</button></form></span></div>`).join("") || '<p class="muted">Nobody has signed up yet.</p>'}</section>
 
 <section><h2>Gmail accounts</h2>
 ${d.accounts.map((a) => `<div class="row"><span>${esc(a.email)}<br><span class="muted">${a.owner ? `${esc(a.owner)} · ` : ""}${a.status === "ok" ? (a.resting ? "Hit a Gmail limit, resting" : "Ready") : "Sign-in expired: connect it again"}</span></span>
