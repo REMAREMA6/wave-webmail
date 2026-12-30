@@ -128,7 +128,7 @@ test("sign up, connect Gmail, send, keep people apart", async () => {
   assert.equal(drafts.length, 0);
 
   // Saved data and password change.
-  assert.equal((await get("/api/data/tasks")).value, null);
+  assert.equal((await get("/api/data/events")).value, null);
   await fetch(`${base}/api/data/tasks`, {
     method: "PUT", headers: { "x-session": front, "content-type": "application/json" },
     body: JSON.stringify({ value: [{ id: "1" }] }),
