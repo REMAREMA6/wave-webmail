@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { defaultPrefs, Prefs, saveFile, useDoc, call } from "@/lib/api";
 import { Chk, Group, Note, Row, Sel, TextArea } from "./fields";
 
@@ -63,19 +63,61 @@ export function PreferencesView() {
   );
 }
 
+type Gmail = { id: number; email: string; status: string };
+
 function Accounts() {
-  const [list, setList] = useState<string>("");
-  const [asked, setAsked] = useState(false);
-  if (!asked) {
-    setAsked(true);
-    call<{ email: string }[]>("/api/accounts")
-      .then((a) => setList(a.map((x) => x.email).join("\n") || "No Gmail account is connected."))
-      .catch((e) => setList((e as Error).message));
+  const [list, setList] = useState<Gmail[] | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => {
+    call<Gmail[]>("/api/gmail").then(setList).catch((e) => setError((e as Error).message));
+  }, []);
+
+  // Google opens in another tab, so look again when this one comes back.
+  useEffect(() => {
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
+
+  async function add() {
+    setError("");
+    // Opened at once, inside the click, so the browser does not block it.
+    const tab = window.open("", "_blank");
+    try {
+      const { url } = await call<{ url: string }>("/api/gmail/connect", {});
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    } catch (e) {
+      tab?.close();
+      setError((e as Error).message);
+    }
   }
+
+  async function remove(a: Gmail) {
+    if (!window.confirm(`Remove ${a.email}?`)) return;
+    setError("");
+    try {
+      await call("/api/gmail/remove", { id: a.id });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   return (
     <Group title="Connected Gmail accounts">
-      <Row><div style={{ whiteSpace: "pre-line" }}>{list || "Loading…"}</div></Row>
-      <Note>Accounts are added and removed in the back office.</Note>
+      {!list && !error && <Row>Loading…</Row>}
+      {list?.length === 0 && <Row>No Gmail account is connected.</Row>}
+      {list?.map((a) => (
+        <Row key={a.id}>
+          <span>{a.email}{a.status === "ok" ? "" : " (sign-in expired: add it again)"} </span>
+          <button type="button" className="btn btn--small" aria-label={`Remove ${a.email}`} onClick={() => void remove(a)}>Remove</button>
+        </Row>
+      ))}
+      <Row><button type="button" className="btn btn--small" onClick={() => void add()}>Add Gmail account</button></Row>
+      {error && <Note>{error}</Note>}
+      <Note>Google may warn that the app is not verified. Choose Advanced, then continue.</Note>
     </Group>
   );
 }

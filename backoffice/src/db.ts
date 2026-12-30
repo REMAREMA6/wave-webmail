@@ -34,6 +34,26 @@ export async function migrate() {
     create table if not exists batch_files (batch text primary key, files jsonb not null);
     create table if not exists stop_list (email text primary key);
     create table if not exists docs (key text primary key, value jsonb not null);
+    create table if not exists users (
+      id serial primary key,
+      email text unique not null,
+      password text not null,
+      created_at timestamptz not null default now()
+    );
+    alter table accounts add column if not exists user_id int references users(id) on delete cascade;
+    alter table messages add column if not exists user_id int references users(id) on delete cascade;
+    alter table messages add column if not exists tried_at timestamptz;
+    create table if not exists user_docs (
+      user_id int not null references users(id) on delete cascade,
+      key text not null,
+      value jsonb not null,
+      primary key (user_id, key)
+    );
+    -- The wait between emails was 20 seconds. Move it to 5 once; a later choice is left alone.
+    with first as (
+      insert into settings (key, value) values ('gap_moved', 'yes') on conflict (key) do nothing returning 1
+    )
+    update settings set value = '5' where key = 'gap_seconds' and value = '20' and exists (select 1 from first);
   `);
 }
 

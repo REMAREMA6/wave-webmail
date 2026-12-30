@@ -8,7 +8,6 @@ export type Folder = {
 
 export const CATALOG = {
   appName: "Larkfield Mail",
-  user: { name: "Daniel Reed" },
   folders: [
     { id: "inbox", label: "Inbox", icon: "mail" },
     { id: "sent", label: "Sent", icon: "sent" },

@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/lib/icons";
-import { CATALOG } from "@/lib/catalog";
-import { call, setPassword } from "@/lib/api";
+import { call, setSession } from "@/lib/api";
 import { Menu } from "./common/Menu";
 import { Modal } from "./common/Modal";
 import { getServer, setServer } from "@/lib/server";
 
 export function TopBar({
-  onHome, onSearch, onSignOut,
+  email, onHome, onSearch, onSignOut,
 }: {
+  email: string;
   onHome: () => void;
   onSearch: (where: "mail" | "contacts", text: string) => void;
   onSignOut: () => void;
@@ -28,8 +28,8 @@ export function TopBar({
     setError("");
     if (next !== String(data.get("again"))) return setError("The two passwords are not the same.");
     try {
-      await call("/api/password", { next });
-      setPassword(next);
+      const made = await call<{ token: string }>("/api/password", { current: String(data.get("current")), next });
+      setSession(made.token);
       setDialog(null);
       window.alert("Password changed.");
     } catch (e) {
@@ -84,7 +84,7 @@ export function TopBar({
         </form>
         <div className="topbar__user">
           <span className="topbar__account" title="Account">
-            <span>{CATALOG.user.name}</span>
+            <span>{email}</span>
           </span>
         </div>
       </div>
@@ -105,6 +105,7 @@ export function TopBar({
         >
           <form id="password-form" className="compose-tab__form" onSubmit={(e) => e.preventDefault()}>
             {error && <p role="alert" className="compose-tab__error">{error}</p>}
+            <label className="compose-field">Current password<input type="password" name="current" autoComplete="current-password" /></label>
             <label className="compose-field">New password<input type="password" name="next" autoComplete="new-password" /></label>
             <label className="compose-field">New password again<input type="password" name="again" autoComplete="new-password" /></label>
           </form>

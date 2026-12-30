@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const KEY = "send-password";
+const KEY = "session";
 
-export function getPassword() {
+export function getSession() {
   try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; }
 }
-export function setPassword(value: string) {
+export function setSession(value: string) {
   try {
     if (value) localStorage.setItem(KEY, value);
     else localStorage.removeItem(KEY);
@@ -17,10 +17,10 @@ export function setPassword(value: string) {
 async function request(path: string, method: string, body?: unknown) {
   const res = await fetch(path, {
     method,
-    headers: { "x-send-password": getPassword(), "content-type": "application/json" },
+    headers: { "x-session": getSession(), "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) window.dispatchEvent(new Event("signed-out"));
+  if (res.status === 401 && path !== "/api/login") window.dispatchEvent(new Event("signed-out"));
   return res;
 }
 
