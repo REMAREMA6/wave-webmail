@@ -16,8 +16,9 @@ await fs.mkdir(output, { recursive: true });
 
 const SITE = process.env.SITE_URL || "http://127.0.0.1:5175";
 const PASSWORD = "screen-check";
+const TOKEN = "screen-check-session";
 const PREFS_TABS = ["General", "Accounts", "Signature", "Import / Export"];
-const REPLIES = { accounts: [], tags: [], counts: {}, mail: { messages: [], errors: [] } };
+const REPLIES = { me: { username: "screen.check" }, gmail: [], accounts: [], tags: [], counts: {}, mail: { messages: [], errors: [] } };
 
 const problems = [];
 const browser = await chromium.launch();
@@ -27,10 +28,13 @@ try {
   page.on("dialog", (d) => { problems.push("unexpected message: " + d.message()); d.dismiss(); });
   await page.route("**/api/**", (route) => {
     const request = route.request();
-    if (request.headers()["x-send-password"] !== PASSWORD) {
-      return route.fulfill({ status: 401, json: { error: "Wrong password." } });
-    }
     const name = new URL(request.url()).pathname.split("/")[2];
+    if (name === "login") {
+      return request.postDataJSON().password === PASSWORD
+        ? route.fulfill({ json: { token: TOKEN, username: "screen.check" } })
+        : route.fulfill({ status: 401, json: { error: "Wrong username or password." } });
+    }
+    if (request.headers()["x-session"] !== TOKEN) return route.fulfill({ status: 401, json: { error: "Sign in again." } });
     if (name === "data") return route.fulfill({ json: { value: null } });
     if (name in REPLIES) return route.fulfill({ json: REPLIES[name] });
     problems.push("unexpected request: " + request.url());
@@ -40,9 +44,10 @@ try {
 
   await page.goto(SITE, { waitUntil: "networkidle" });
   const password = page.locator("input[type=password]");
+  await page.getByLabel("Username").fill("screen.check");
   await password.fill("wrong");
   await page.getByRole("button", { name: "Sign In" }).click();
-  await page.getByRole("alert").filter({ hasText: "Wrong password." }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "Wrong username or password." }).waitFor();
   await shot("sign-in-refused");
   await password.fill(PASSWORD);
   await page.getByRole("button", { name: "Sign In" }).click();
